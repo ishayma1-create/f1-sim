@@ -698,12 +698,17 @@ function crossGeo(w,h){ const pos=[],uv=[],idx=[]; const put=(a)=>{ const s=pos.
   put(0); put(Math.PI/2); const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals(); return g; }
 // photoreal-ish foliage: thousands of small leaves with depth-graded greens and alpha
 function treeTex(kind){ const W=256,H=320,c=mkCanvas(W,H),x=c.getContext('2d'),rnd=mulberry(kind==='pine'?9137:4421); x.clearRect(0,0,W,H);
-  const leaf=(px,py,rx,ry,rot,g,al)=>{ x.fillStyle='rgba('+(12+rnd()*34|0)+','+g+','+(20+rnd()*34|0)+','+al+')'; x.beginPath(); x.ellipse(px,py,rx,ry,rot,0,6.283); x.fill(); };
-  if(kind==='pine'){ x.fillStyle='#2e2118'; x.fillRect(W/2-7,H-58,14,58);
+  const leaf=(px,py,rx,ry,rot,g,al)=>{ x.fillStyle='rgba('+(9+rnd()*24|0)+','+g+','+(15+rnd()*24|0)+','+al+')'; x.beginPath(); x.ellipse(px,py,rx,ry,rot,0,6.283); x.fill(); };
+  if(kind==='pine'){ x.fillStyle='#291e15'; x.fillRect(W/2-7,H-62,14,62);
     for(let L=0;L<6;L++){ const top=18+L*40, bot=top+96, hw=16+L*13;
-      for(let i=0;i<260;i++){ const t=rnd(), y=top+t*(bot-top), w=hw*Math.pow(t,0.85); leaf(W/2+(rnd()-0.5)*2*w, y, 2.5+rnd()*8, 3+rnd()*10, rnd()*3.14, (50+rnd()*76)|0, (0.5+rnd()*0.5).toFixed(2)); } } }
-  else { x.strokeStyle='#3b2a1d'; x.lineWidth=11; x.beginPath(); x.moveTo(W/2,H); x.lineTo(W/2-6,H*0.55); x.moveTo(W/2,H*0.72); x.lineTo(W/2-34,H*0.5); x.moveTo(W/2,H*0.66); x.lineTo(W/2+30,H*0.46); x.stroke();
-    for(let i=0;i<1600;i++){ const a=rnd()*6.283, rr=Math.pow(rnd(),0.6); const px=W/2+Math.cos(a)*rr*104, py=H*0.42+Math.sin(a)*rr*96; leaf(px,py,3+rnd()*10,3+rnd()*10,rnd()*3.14,(54+rnd()*88)|0,(0.45+rnd()*0.55).toFixed(2)); } }
+      for(let i=0;i<320;i++){ const t=rnd(), y=top+t*(bot-top), w=hw*Math.pow(t,0.85); leaf(W/2+(rnd()-0.5)*2*w, y, 2.5+rnd()*8, 3+rnd()*10, rnd()*3.14, (32+rnd()*50)|0, (0.55+rnd()*0.45).toFixed(2)); } } }
+  else { x.strokeStyle='#33241a'; x.lineWidth=11; x.beginPath(); x.moveTo(W/2,H); x.lineTo(W/2-6,H*0.55); x.moveTo(W/2,H*0.72); x.lineTo(W/2-34,H*0.5); x.moveTo(W/2,H*0.66); x.lineTo(W/2+30,H*0.46); x.stroke();
+    for(let i=0;i<1750;i++){ const a=rnd()*6.283, rr=Math.pow(rnd(),0.6); const px=W/2+Math.cos(a)*rr*104, py=H*0.42+Math.sin(a)*rr*96; leaf(px,py,3+rnd()*9,3+rnd()*9,rnd()*3.14,(34+rnd()*56)|0,(0.5+rnd()*0.5).toFixed(2)); } }
+  x.globalCompositeOperation='destination-out';
+  for(let i=0;i<460;i++){ x.fillStyle='rgba(0,0,0,'+(0.35+rnd()*0.6).toFixed(2)+')'; x.beginPath(); x.ellipse(rnd()*W,rnd()*H*0.86,0.8+rnd()*2.6,0.8+rnd()*2.6,0,0,6.283); x.fill(); }
+  x.globalCompositeOperation='source-atop';
+  const gr=x.createLinearGradient(0,H*0.12,0,H); gr.addColorStop(0,'rgba(255,246,214,0.20)'); gr.addColorStop(0.45,'rgba(0,0,0,0)'); gr.addColorStop(1,'rgba(5,10,7,0.6)');
+  x.fillStyle=gr; x.fillRect(0,0,W,H); x.globalCompositeOperation='source-over';
   const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; t.anisotropy=4; return t; }
 
 // generic strip: A(i),B(i) -> [x,y,z]; builds quads between consecutive samples when mask(i) is true
@@ -775,7 +780,7 @@ function buildWorld(T){
     const cv=mkCanvas(64,4), cx=cv.getContext('2d'); const gr=cx.createLinearGradient(0,0,64,0); gr.addColorStop(0,'rgba(0,0,0,0)'); gr.addColorStop(0.3,'rgba(0,0,0,0.30)'); gr.addColorStop(0.7,'rgba(0,0,0,0.30)'); gr.addColorStop(1,'rgba(0,0,0,0)'); cx.fillStyle=gr; cx.fillRect(0,0,64,4);
     const rd=(i)=>Math.max(-hw*0.5,Math.min(hw*0.5,sk[i]*420)); const rm=new THREE.MeshBasicMaterial({map:mkTex(cv),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,side:THREE.DoubleSide});
     wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,rd(i)-1.7,0.09),i=>pointAt(T,i,rd(i)+1.7,0.09),null,i=>!pitS(i),1000,true),rm)); }
-  if(CFG.line!==false){ try{ const RL=buildRaceLine(T,hw); const lm=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.8,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6});
+  if(CFG.line!==false){ try{ const RL=buildRaceLine(T,hw); const lm=new THREE.MeshBasicMaterial({color:0x0a0a0c,transparent:true,opacity:0.32,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6});
     const lmesh=new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,RL.d[i]-0.5,0.11),i=>pointAt(T,i,RL.d[i]+0.5,0.11),i=>RL.col[i],i=>!pitS(i)),lm); lmesh.renderOrder=3; wg.add(lmesh); window.__LINE=lmesh; }catch(e){ window.__LINE=null; } }
   // walls (tyre barriers / armco) + advertising
   const wallMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.62,metalness:0.08,side:THREE.DoubleSide});
