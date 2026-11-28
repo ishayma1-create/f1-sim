@@ -696,6 +696,19 @@ function asphaltTex(){ const c=mkCanvas(128,256),x=c.getContext('2d'); x.fillSty
   const g=x.createLinearGradient(0,0,128,0); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(0.22,'rgba(0,0,0,0)'); g.addColorStop(0.36,'rgba(8,8,10,.30)'); g.addColorStop(0.5,'rgba(0,0,0,.08)'); g.addColorStop(0.64,'rgba(8,8,10,.30)'); g.addColorStop(0.78,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(0,0,128,256);
   x.fillStyle='rgba(235,235,235,.92)'; x.fillRect(3,0,3,256); x.fillRect(122,0,3,256); return mkTex(c); }
 function grassTex(decor){ const c=mkCanvas(256,256),x=c.getContext('2d'); const base=decor==='city'?[110,112,108]:(decor==='forest'?[52,92,46]:decor==='open'?[92,138,62]:[70,118,52]); x.fillStyle='rgb('+base+')'; x.fillRect(0,0,256,256); for(let i=0;i<9000;i++){ const k=(Math.random()-0.5)*34; x.fillStyle='rgb('+(base[0]+k|0)+','+(base[1]+k*1.2|0)+','+(base[2]+k|0)+')'; x.fillRect(Math.random()*256,Math.random()*256,2,2+Math.random()*3); } return mkTex(c,1,1); }
+const SIGN_CODES=['FER','RBR','MER','MCL','AMR','ALP','WIL','RB','SAU','HAS'];
+function teamLogoTex(i){ const tm=TEAMS[i%TEAMS.length], hx='#'+tm.c.toString(16).padStart(6,'0'), ax='#'+tm.a.toString(16).padStart(6,'0');
+  const code=SIGN_CODES[i]||tm.n.slice(0,3).toUpperCase();
+  const c=mkCanvas(512,128), x=c.getContext('2d');
+  x.fillStyle='#0d1015'; x.fillRect(0,0,512,128);
+  x.fillStyle=hx; x.fillRect(0,0,10,128);
+  x.fillStyle=hx; x.beginPath(); x.arc(74,64,40,0,6.283); x.fill();
+  x.fillStyle='#0d1015'; x.beginPath(); x.arc(74,64,32,0,6.283); x.fill();
+  x.fillStyle=hx; x.font='bold 25px Arial'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(code,74,66);
+  x.fillStyle='#f3f6fa'; x.font='bold 46px Arial'; x.textAlign='left'; x.fillText(tm.n.toUpperCase(),132,58);
+  x.fillStyle=ax; x.fillRect(132,84,Math.min(320,tm.n.length*27),5);
+  const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; t.anisotropy=4; return t; }
+const SIGN_MATS=[]; function garageSignMat(i){ if(!SIGN_MATS[i]){ const tx=teamLogoTex(i); SIGN_MATS[i]=new THREE.MeshStandardMaterial({map:tx,emissive:0xffffff,emissiveMap:tx,emissiveIntensity:0.5,roughness:0.55,metalness:0.08}); } return SIGN_MATS[i]; }
 function crowdTex(){ const W=512,H=2048,c=mkCanvas(W,H),x=c.getContext('2d');
   // canvas x = up the tier (feet -> head), canvas y = along the track (64 spectators per tile)
   const bg=x.createLinearGradient(0,0,W,0); bg.addColorStop(0,'#14161a'); bg.addColorStop(0.35,'#23272d'); bg.addColorStop(1,'#31363e'); x.fillStyle=bg; x.fillRect(0,0,W,H);
@@ -872,6 +885,9 @@ function buildWorld(T){
     B(0.15,5.2,0,0.3,0.5,GL*0.5,0xeef1f5,0.0);                   // sign panel
     for(let k=-1;k<=1;k++){ B(6.7,0.35,k*2.7,1.0,0.7,1.0,0x15171a,0.05); B(6.7,0.95,k*2.7,1.0,0.5,1.0,0xb0362e,0.05); B(6.7,1.35,k*2.7,1.0,0.35,1.0,0xd8b13a,0.05); }
     B(3.0,0.6,GL/2-1.9,1.7,1.2,0.9,TEAMS[tm].c,0.04);            // tool cabinet
+    { const sg=new THREE.Group(); sg.position.set(bp.x,eb,bp.z); sg.rotation.y=-ps;
+      const pl=new THREE.Mesh(new THREE.PlaneGeometry(GL*0.78,0.88),garageSignMat(tm));
+      pl.position.set(-0.16,5.2,0); pl.rotation.y=-Math.PI/2; sg.add(pl); wg.add(sg); }
   }
   { const pm0=new THREE.Mesh(mergeParts(pitParts),lam(true)); pm0.castShadow=true; pm0.receiveShadow=true; wg.add(pm0); }
   // grandstands
