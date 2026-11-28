@@ -436,6 +436,8 @@ function timeGap(a,b){ // seconds a is behind b (progress based)
 function inDrsZone(T,s){ const Lt=T.N*T.ds, f=(((s%Lt)+Lt)%Lt)/Lt; for(const z of T.drs){ const a=z[0],b=z[1]; if(a<b?(f>=a&&f<=b):(f>=a||f<=b)) return true; } return false; }
 function drsDetectAt(T,sPrev,s){ const Lt=T.N*T.ds; for(const z of T.drs){ const ds=((z[0]*Lt-60)%Lt+Lt)%Lt; if((sPrev<ds&&s>=ds)||(sPrev>Lt*0.9&&s<Lt*0.1&&ds<Lt*0.1)&&false) return true; if(sPrev<ds&&s>=ds) return true; } return false; }
 
+function livePos(c){ const R=RACE; let p=1; for(const o of R.cars){ if(o===c) continue; const lo=o.lapsDone||0, lc=c.lapsDone||0; if(lo>lc) p++; else if(lo===lc&&(o.s||0)>(c.s||0)) p++; } return Math.min(30,Math.max(1,p)); }
+function postResult(o){ try{ if(window.parent&&window.parent!==window){ const cc=CIRCUITS[RACE.cfg.track]; window.parent.postMessage(Object.assign({type:'f1-race-result',track:String((cc&&cc.name)||RACE.cfg.track),total_cars:RACE.cars?RACE.cars.length:1},o),'*'); } }catch(e){} }
 function lapCompleted(c,t){ // c crossed the finish line
   const R=RACE, T=R.T;
   if(R.mode==='race'&&!c.crossedStart){ c.crossedStart=true; c.lapStart=t; if(c.isH){ c.timing=true; R.curBins=new Float32Array(Math.ceil(T.N*T.ds/10)+2); R.ghostRec=[]; R.lapT0=t; } return; }
@@ -443,7 +445,7 @@ function lapCompleted(c,t){ // c crossed the finish line
   if(c.isH){
     if(R.mode==='race'&&c.lapsDone===1){ /* standing-start lap */ }
     const valid=!(R.mode!=='race'&&c.lapsDone<1);
-    if(c.lapsDone>=1&&(R.mode==='race'||c.lapsDone>=2||c.lapsDone>=1&&R.mode!=='race'&&c.timing)){ if(c.timing||R.mode==='race'){ R.lastLap=lt; if(!c.bestLap||lt<c.bestLap){ c.bestLap=lt; R.bestBins=R.curBins; R.ghostBest=R.ghostRec; raceMsg('BEST LAP '+fmtT(lt),3500,'good'); } else raceMsg('LAP '+fmtT(lt),2500); } }
+    if(c.lapsDone>=1&&(R.mode==='race'||c.lapsDone>=2||c.lapsDone>=1&&R.mode!=='race'&&c.timing)){ if(c.timing||R.mode==='race'){ R.lastLap=lt; if(!c.bestLap||lt<c.bestLap){ c.bestLap=lt; R.bestBins=R.curBins; R.ghostBest=R.ghostRec; raceMsg('BEST LAP '+fmtT(lt),3500,'good'); if(!(R.mode==='race'&&c.lapsDone>=R.totalLaps)) postResult({fastest_lap_ms:Math.round(lt*1000),laps:Math.max(1,c.lapsDone),position:R.mode==='race'?livePos(c):1}); } else raceMsg('LAP '+fmtT(lt),2500); } }
     c.timing=true; R.curBins=new Float32Array(Math.ceil(T.N*T.ds/10)+2); R.ghostRec=[]; R.lapT0=t;
   } else { if(!c.bestLap||lt<c.bestLap) c.bestLap=lt; }
   if(R.mode==='race'&&c.lapsDone>=R.totalLaps&&!c.finished){ c.finished=true; c.finTime=t+(c.penTime||0); R.finishOrder.push(c); if(c.isH){ raceMsg('CHEQUERED FLAG — P'+(R.finishOrder.length),6000,'good'); try{ if(window.parent&&window.parent!==window){ window.parent.postMessage({type:'f1-race-result',track:String((CIRCUITS[R.cfg.track]&&CIRCUITS[R.cfg.track].name)||R.cfg.track),laps:R.totalLaps,fastest_lap_ms:c.bestLap?Math.round(c.bestLap*1000):null,position:R.finishOrder.length,total_cars:R.cars.length,race_time_ms:Math.round(c.finTime*1000)},'*'); } }catch(e){} } }
