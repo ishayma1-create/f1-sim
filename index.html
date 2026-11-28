@@ -234,19 +234,18 @@ function stepCar(car,inp,dt,T){
   if(car.pitLim){ if(car.u>car.pitLim-1) thrT=0; if(car.u>car.pitLim+0.4) brkT=Math.max(brkT,0.45); }
   if(inp.thrKbd&&car.assistSteer){ car.thr+=CLAMP(thrT-car.thr,-dt*9,dt*3.6); } else car.thr+=(thrT-car.thr)*Math.min(1,dt*14); car.brk+=(brkT-car.brk)*Math.min(1,dt*(brkT>car.brk?16:30));
   const vms=Math.max(0,car.u);
-  const dmax=0.34/(1+Math.pow(vms/42,2)); // max wheel angle falls with speed (rack ratio / driver reach)
+  const dmax=0.34/(1+Math.pow(vms/36,2)); // max wheel angle falls with speed (rack ratio / driver reach)
   // analog steering input: keys ramp in and spring back, sticks are lightly filtered
   const rawSteer=CLAMP(inp.steer,-1,1), aK=car.assistSteer?1:1.55;
   let sIn=Number.isFinite(car.steerIn)?car.steerIn:rawSteer;
   if(inp.kbd){
-    const into=(3.2/(1+vms/22)+1.1)*aK, back=(5.5/(1+vms/50)+2.2)*aK;
+    const into=(2.6/(1+vms/16)+1.0)*aK, back=(6.0/(1+vms/50)+2.4)*aK;
     const d=rawSteer-sIn, same=(rawSteer!==0&&Math.sign(d)===Math.sign(rawSteer)), rate=same?into:back;
     sIn+=CLAMP(d,-rate*dt,rate*dt);
   } else sIn+=(rawSteer-sIn)*Math.min(1,dt*(car.assistSteer?24:34));
   car.steerIn=CLAMP(sIn,-1,1);
   let steerTarget=car.steerIn*dmax*(1-0.35*car.wingDmg);
-  if(car.assistSteer&&vms>6){ const ex=Math.abs(car.slipR)-0.07; if(ex>0) steerTarget+=Math.sign(car.slipR)*Math.min(ex*1.1,0.12); }
-  { const mr=(7.0/(1+vms/26)+2.6)*dmax; car.steer+=CLAMP(steerTarget-car.steer,-mr*dt,mr*dt); }
+  { const mr=(5.5/(1+vms/26)+2.0)*dmax; car.steer+=CLAMP(steerTarget-car.steer,-mr*dt,mr*dt); }
   const delta=car.steer;
   // ----- surface / environment -----
   const nr=trackNearest(T,car.x,car.z,car.hint); car.hint=nr.i; car.d=nr.d; car.s=nr.s;
@@ -284,7 +283,7 @@ function stepCar(car,inp,dt,T){
   const loadSens=(F)=>Math.pow(F/2600,-0.08);
   const relPsi=car.psi-(T.psi?T.psi[nr.i]:0), cRel=Math.cos(relPsi), sRel=Math.sin(relPsi);
   const Fm=[0,0,0,0];
-  for(let i=0;i<4;i++){ const sw=(i===0&&false)?sf:surfaceAt2(T,nr.s,nr.d+WX[i]*sRel+WY[i]*cRel); Fm[i]=tyreGrip(car,i,i)*sw.mu*(car.grip||1)*loadSens(Fzw[i])*Fzw[i]; }
+  for(let i=0;i<4;i++){ const sw=(i===0&&false)?sf:surfaceAt2(T,nr.s,nr.d+WX[i]*sRel+WY[i]*cRel); Fm[i]=tyreGrip(car,i,i)*sw.mu*(car.grip||1)*loadSens(Fzw[i])*Fzw[i]*(i>=2?1.04:1); }
   const FmaxF=Fm[0]+Fm[1], FmaxR=Fm[2]+Fm[3];
   // ----- brakes (rear/front bias, optional ABS) -----
   let demand=car.brk*C.brakeMax, FbF=demand*car.brakeBias, FbR=demand*(1-car.brakeBias);
@@ -325,7 +324,8 @@ function stepCar(car,inp,dt,T){
   const FdragTot=drag+roll;
   // low speed stabilisation (kills lateral creep when almost stopped)
   const lowK=1-SMOOTH((vms-2)/6); FyB+=-car.v*m*10*lowK;
-  M+=-(900+30*vms)*car.r-car.r*lowK*6000;
+  M+=-(1300+35*vms)*car.r-car.r*lowK*6000;
+  if(car.assistSteer){ const ov=Math.abs(car.slipR)-0.09; if(ov>0) M-=CLAMP(car.r*14000*ov,-16000,16000); }
   // slope / grade (none on flat circuits) and kerb vibration
   let ayExtra=0; if(sf.bump&&vms>10) ayExtra=(Math.sin(performance_now_s()*90)*0.6)*g*0.15;
   // ----- integrate body frame -----
