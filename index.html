@@ -904,46 +904,92 @@ function tiltInput(inp){ if(!tilt.got||performance.now()-tilt.t>1500) return; co
   const p=(tilt.pitch-tilt.p0)*pg; if(p>6){ inp.thr=Math.max(inp.thr,CLAMP((p-6)/16,0,1)); inp.thrKbd=false; } else if(p<-6){ inp.brk=Math.max(inp.brk,CLAMP((-p-6)/14,0,1)); } }
 // ---------- Audio ----------
 const AUD={ctx:null}; window.__AUD=AUD;
-function audioInit(){ if(AUD.ctx) return; try{ let C; try{ C=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'balanced'}); }catch(_){ C=new (window.AudioContext||window.webkitAudioContext)(); } AUD.ctx=C; const mg=C.createGain(); mg.gain.value=0.7; mg.connect(C.destination); AUD.master=mg;
-  const mkShaper=()=>{ const w=C.createWaveShaper(); const c=new Float32Array(256); for(let i=0;i<256;i++){ const x=i/128-1; c[i]=Math.tanh(x*2.2); } w.curve=c; return w; };
-  const eng=C.createGain(); eng.gain.value=0; const lp=C.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2000; const sh=mkShaper(); sh.connect(lp); lp.connect(eng); eng.connect(mg);
-  const mk=(type,gain)=>{ const o=C.createOscillator(); o.type=type; const g=C.createGain(); g.gain.value=gain; o.connect(g); g.connect(sh); o.start(); return o; };
-  AUD.o1=mk('sawtooth',0.5); AUD.o2=mk('square',0.22); AUD.o3=mk('sawtooth',0.4); { const re=new Float32Array(22), im=new Float32Array(22); for(let k=1;k<22;k++){ im[k]=(1/Math.pow(k,0.8))*(k%3===0?1.25:1)*(k%2?1:0.85); } try{ AUD.o1.setPeriodicWave(C.createPeriodicWave(re,im)); }catch(e){} } AUD.eng=eng; AUD.lp=lp;
-  const tb=C.createOscillator(); tb.type='sine'; const tg=C.createGain(); tg.gain.value=0; tb.connect(tg); tg.connect(mg); tb.start(); AUD.turbo=tb; AUD.turboG=tg;
-  const nb=C.createBuffer(1,C.sampleRate*2,C.sampleRate); const nd=nb.getChannelData(0); for(let i=0;i<nd.length;i++) nd[i]=Math.random()*2-1; AUD.nb=nb;
-  const ns=(freq,q,type)=>{ const s=C.createBufferSource(); s.buffer=nb; s.loop=true; const f=C.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q; const g=C.createGain(); g.gain.value=0; s.connect(f); f.connect(g); g.connect(mg); s.start(); return {f:f,g:g}; };
-  AUD.tyre=ns(1700,2.2,'bandpass'); AUD.wind=ns(500,0.4,'lowpass'); AUD.rumble=ns(120,1.5,'lowpass');
-  // rival engine
-  const ro=C.createOscillator(); ro.type='sawtooth'; const rf=C.createBiquadFilter(); rf.type='lowpass'; rf.frequency.value=1400; const rg=C.createGain(); rg.gain.value=0; ro.connect(rf); rf.connect(rg); let pn=null; try{ pn=C.createStereoPanner(); rg.connect(pn); pn.connect(mg); }catch(e){ rg.connect(mg); } ro.start(); AUD.ro=ro; AUD.rg=rg; AUD.rf=rf; AUD.pan=pn;
-  if(typeof CFG!=='undefined'&&CFG.quality==='low') AUD.lite=true;
-  if(!AUD.lite) try{ // --- realism layer: outdoor reverb, fixed formants, engine jitter, hybrid whine, brake hiss, crowd bed ---
-    const len=Math.floor(C.sampleRate*0.9), ir=C.createBuffer(2,len,C.sampleRate); for(let ch=0;ch<2;ch++){ const d=ir.getChannelData(ch); for(let i=0;i<len;i++){ const t=i/len; d[i]=(Math.random()*2-1)*Math.pow(1-t,3.2)*(i<C.sampleRate*0.02?i/(C.sampleRate*0.02):1); } }
-    const conv=C.createConvolver(); conv.buffer=ir; const wet=C.createGain(); wet.gain.value=0.15; mg.connect(conv); conv.connect(wet); wet.connect(C.destination); AUD.wet=wet;
-    const fmt=(freq,q,g)=>{ const b=C.createBiquadFilter(); b.type='bandpass'; b.frequency.value=freq; b.Q.value=q; const gg=C.createGain(); gg.gain.value=g; lp.connect(b); b.connect(gg); gg.connect(eng); return b; }; AUD.fm1=fmt(950,3.2,0.55); AUD.fm2=fmt(2300,4,0.28); AUD.fm3=fmt(520,2.4,0.4);
-    const lfo=C.createOscillator(); lfo.frequency.value=6.3; const lg=C.createGain(); lg.gain.value=1.6; lfo.connect(lg); lg.connect(AUD.o1.frequency); lg.connect(AUD.o3.frequency); lfo.start();
-    const lfo2=C.createOscillator(); lfo2.frequency.value=0.7; const l2g=C.createGain(); l2g.gain.value=0.012; lfo2.connect(l2g); l2g.connect(eng.gain); lfo2.start();
-    const mgu=C.createOscillator(); mgu.type='triangle'; mgu.frequency.value=3200; const mgg=C.createGain(); mgg.gain.value=0; mgu.connect(mgg); mgg.connect(mg); mgu.start(); AUD.mgu=mgu; AUD.mguG=mgg;
-    AUD.brake=ns(5200,1.8,'bandpass'); AUD.crowd=ns(750,0.45,'bandpass'); AUD.crowd.g.gain.value=0.02;
-    const cl=C.createOscillator(); cl.frequency.value=0.19; const cg=C.createGain(); cg.gain.value=0.012; cl.connect(cg); cg.connect(AUD.crowd.g.gain); cl.start();
-  }catch(e2){ AUD.extraErr=String(e2&&e2.message||e2); }
+function audioInit(){ if(AUD.ctx) return; try{
+  let C; try{ C=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'}); }catch(_){ C=new (window.AudioContext||window.webkitAudioContext)(); }
+  AUD.ctx=C;
+  const bus=C.createGain(); bus.gain.value=0.9;
+  const comp=C.createDynamicsCompressor(); comp.threshold.value=-15; comp.knee.value=12; comp.ratio.value=3; comp.attack.value=0.006; comp.release.value=0.2;
+  const clip=C.createWaveShaper(); { const n=2048, c=new Float32Array(n); for(let i=0;i<n;i++){ const x=i/(n-1)*2-1; c[i]=Math.tanh(x*1.3)/Math.tanh(1.3); } clip.curve=c; clip.oversample='2x'; }
+  const mg=C.createGain(); mg.gain.value=0.72;
+  bus.connect(comp); comp.connect(clip); clip.connect(mg); mg.connect(C.destination);
+  AUD.bus=bus; AUD.master=mg;
+  const shaper=(d)=>{ const w=C.createWaveShaper(); const n=1024, c=new Float32Array(n); for(let i=0;i<n;i++){ const x=i/(n-1)*2-1; c[i]=Math.tanh(x*d); } w.curve=c; w.oversample='2x'; return w; };
+  const pink=(sec)=>{ const b=C.createBuffer(1,Math.floor(C.sampleRate*sec),C.sampleRate), d=b.getChannelData(0); let l=0; for(let i=0;i<d.length;i++){ const w=Math.random()*2-1; l=(l+0.02*w)/1.02; d[i]=l*3.1; } return b; };
+  AUD.nb=pink(2);
+  const ns=(freq,q,type,gain)=>{ const s=C.createBufferSource(); s.buffer=AUD.nb; s.loop=true; const f=C.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q; const g=C.createGain(); g.gain.value=gain||0; s.connect(f); f.connect(g); g.connect(bus); s.start(); return {f:f,g:g,s:s}; };
+  const eng=C.createGain(); eng.gain.value=0;
+  const lp=C.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1600; lp.Q.value=0.9;
+  const sat=shaper(2.6);
+  const comb=C.createGain(); comb.gain.value=0.75;
+  sat.connect(comb); comb.connect(lp); lp.connect(eng); eng.connect(bus);
+  const eo=(type,gain)=>{ const o=C.createOscillator(); o.type=type; const g=C.createGain(); g.gain.value=gain; o.connect(g); g.connect(sat); o.start(); return {o:o,g:g}; };
+  const bright=eo('sawtooth',0), dark=eo('sawtooth',0), grit=eo('square',0), sub=eo('triangle',0);
+  AUD.eBright=bright; AUD.eDark=dark; AUD.eGrit=grit; AUD.eSub=sub;
+  try{ const N=48, br=new Float32Array(N), dk=new Float32Array(N); for(let k=1;k<N;k++){ br[k]=Math.pow(1/k,0.68)*(k%2?1:0.6); dk[k]=Math.pow(1/k,1.42)*(k%3===0?1.2:1); } bright.o.setPeriodicWave(C.createPeriodicWave(br,new Float32Array(N))); dark.o.setPeriodicWave(C.createPeriodicWave(dk,new Float32Array(N))); }catch(e){}
+  const pulse=C.createOscillator(); const pg=C.createGain(); pg.gain.value=0.2; pulse.connect(pg); pg.connect(comb.gain); pulse.start();
+  try{ const N=24, re=new Float32Array(N), im=new Float32Array(N); for(let k=1;k<N;k++){ im[k]=Math.pow(1/k,0.55)*(k%2?1:-0.5); } pulse.setPeriodicWave(C.createPeriodicWave(re,im)); }catch(e){ pulse.type='sine'; }
+  AUD.pulse=pulse; AUD.pulseG=pg; AUD.comb=comb;
+  const fm=(freq,q,g)=>{ const b=C.createBiquadFilter(); b.type='bandpass'; b.frequency.value=freq; b.Q.value=q; const gg=C.createGain(); gg.gain.value=g; sat.connect(b); b.connect(gg); gg.connect(eng); return b; };
+  AUD.fm1=fm(880,4.5,0.5); AUD.fm2=fm(1950,6,0.24); AUD.fm3=fm(430,3,0.32);
+  const tb=C.createOscillator(); tb.type='sine'; const tg=C.createGain(); tg.gain.value=0; tb.connect(tg); tg.connect(bus); tb.start(); AUD.turbo=tb; AUD.turboG=tg;
+  const tw=C.createOscillator(); tw.type='triangle'; const twg=C.createGain(); twg.gain.value=0; tw.connect(twg); twg.connect(bus); tw.start(); AUD.turbo2=tw; AUD.turbo2G=twg;
+  AUD.air=ns(2600,0.8,'bandpass',0); AUD.intake=ns(1100,1.1,'bandpass',0);
+  AUD.tyre=ns(1500,2.6,'bandpass',0); AUD.tyre2=ns(2600,1.6,'bandpass',0);
+  AUD.wind=ns(420,0.5,'lowpass',0); AUD.rumble=ns(110,1.4,'lowpass',0);
+  AUD.brake=ns(5200,1.6,'bandpass',0); AUD.crowd=ns(700,0.4,'bandpass',0.018);
+  const dwh=C.createOscillator(); dwh.type='sine'; const dwhg=C.createGain(); dwhg.gain.value=0; dwh.connect(dwhg); dwhg.connect(bus); dwh.start(); AUD.drive=dwh; AUD.driveG=dwhg;
+  try{ const len=Math.floor(C.sampleRate*0.8), ir=C.createBuffer(2,len,C.sampleRate); for(let ch=0;ch<2;ch++){ const d=ir.getChannelData(ch); for(let i=0;i<len;i++){ const tt=i/len; d[i]=(Math.random()*2-1)*Math.pow(1-tt,3.4)*(i<C.sampleRate*0.012?i/(C.sampleRate*0.012):1); } } const conv=C.createConvolver(); conv.buffer=ir; const wet=C.createGain(); wet.gain.value=0.16; bus.connect(conv); conv.connect(wet); wet.connect(mg); AUD.wet=wet; }catch(e){}
+  const ro=C.createOscillator(); ro.type='sawtooth'; const rf=C.createBiquadFilter(); rf.type='lowpass'; rf.frequency.value=1300; rf.Q.value=0.9; const rg=C.createGain(); rg.gain.value=0; ro.connect(rf); rf.connect(rg); let pn=null; try{ pn=C.createStereoPanner(); rg.connect(pn); pn.connect(bus); }catch(e){ rg.connect(bus); } ro.start(); AUD.ro=ro; AUD.rg=rg; AUD.rf=rf; AUD.pan=pn;
+  AUD.rn=ns(1400,1.2,'bandpass',0);
  }catch(e){ AUD.ctx=null; } }
 function beep(f,d,v){ if(!AUD.ctx) return; const C=AUD.ctx, o=C.createOscillator(), g=C.createGain(); o.type='square'; o.frequency.value=f; g.gain.value=v||0.08; o.connect(g); g.connect(AUD.master); o.start(); g.gain.setTargetAtTime(0,C.currentTime+d,0.02); o.stop(C.currentTime+d+0.15); }
 function thump(v){ if(!AUD.ctx) return; const C=AUD.ctx, s=C.createBufferSource(); s.buffer=AUD.nb; const f=C.createBiquadFilter(); f.type='lowpass'; f.frequency.value=380; const g=C.createGain(); g.gain.value=Math.min(1,v); s.connect(f); f.connect(g); g.connect(AUD.master); s.start(); g.gain.setTargetAtTime(0,C.currentTime+0.05,0.12); s.stop(C.currentTime+0.7); }
 function crackle(v){ if(!AUD.ctx) return; const C=AUD.ctx, s=C.createBufferSource(); s.buffer=AUD.nb; s.playbackRate.value=0.7+Math.random()*0.8; const f=C.createBiquadFilter(); f.type='bandpass'; f.frequency.value=700+Math.random()*1500; f.Q.value=1.2; const g=C.createGain(); g.gain.value=v; s.connect(f); f.connect(g); g.connect(AUD.master); s.start(0,Math.random()); g.gain.setTargetAtTime(0,C.currentTime+0.012,0.02); s.stop(C.currentTime+0.12); }
-function audioUpdate(H,rival,dt,cam){ if(!AUD.ctx) return; AUD.acc=(AUD.acc||0)+dt; if(AUD.acc<0.033) return; AUD.acc=0; const cock=cam===2; if(AUD.lastThr>0.6&&H.thr<0.2&&H.rpm>8500&&H.u>20){ const n=2+Math.floor(Math.random()*4); for(let k=0;k<n;k++) setTimeout(()=>crackle(0.22+Math.random()*0.2),k*55+Math.random()*40); } if(AUD.lastGear&&H.gear!==AUD.lastGear&&H.u>8) crackle(0.28); AUD.lastThr=H.thr; AUD.lastGear=H.gear; AUD.master.gain.value=cock?0.95:0.72; const C=AUD.ctx, t=C.currentTime; const rpm=H.rpm, f0=rpm/60*3, thr=H.thr, sp=Math.max(0,H.u);
-  AUD.o1.frequency.setTargetAtTime(f0,t,0.06); AUD.o2.frequency.setTargetAtTime(f0*2.01,t,0.06); AUD.o3.frequency.setTargetAtTime(f0*0.5,t,0.06);
-  AUD.lp.frequency.setTargetAtTime((700+rpm*0.28+thr*1400)*(cock?0.62:1),t,0.09); AUD.eng.gain.setTargetAtTime((0.11+0.13*thr+0.05*(rpm/15000))*(H.shiftT>0?0.45:1),t,0.07);
-  AUD.turbo.frequency.setTargetAtTime(2200+rpm*0.35,t,0.05); AUD.turboG.gain.setTargetAtTime(0.012*(0.3+thr)*(rpm/15000),t,0.05);
-  const sl=Math.max(Math.abs(H.slipF)*0.8,Math.abs(H.slipR))*Math.min(1,sp/20); const sq=Math.max(0,sl-0.06)*(H.surf==='grass'?0.3:1)+(H.lockF?0.5:0)+(H.spin?0.25:0);
-  AUD.tyre.g.gain.setTargetAtTime(Math.min(0.34,sq*0.9),t,0.04); AUD.tyre.f.frequency.setTargetAtTime(1300+sq*1800,t,0.05);
-  AUD.wind.g.gain.setTargetAtTime(Math.min(0.22,sp/95*0.2),t,0.1); AUD.wind.f.frequency.setTargetAtTime(300+sp*8,t,0.1);
-  AUD.rumble.g.gain.setTargetAtTime((H.surf==='kerb'||H.surf==='grass'||H.surf==='paved')?Math.min(0.4,sp/60*0.4):0,t,0.04); AUD.rumble.f.frequency.setTargetAtTime(H.surf==='kerb'?160:90,t,0.05);
-  if(AUD.brake){ const bq=Math.min(0.1,(H.brk||0)*Math.min(1,sp/45)*0.1); AUD.brake.g.gain.setTargetAtTime(bq,t,0.05); AUD.brake.f.frequency.setTargetAtTime(4200+sp*14,t,0.08); }
-  if(AUD.mgu){ AUD.mgu.frequency.setTargetAtTime(2600+rpm*0.42+sp*3,t,0.06); AUD.mguG.gain.setTargetAtTime(Math.min(0.012,(0.2+thr)*0.01*(rpm/15000)*(sp>3?1:0.3))*(cock?1.5:1),t,0.08); }
-  if(AUD.wet) AUD.wet.gain.setTargetAtTime(cock?0.05:0.17,t,0.2);
-  if(AUD.crowd) AUD.crowd.g.gain.setTargetAtTime(cock?0.012:0.028,t,0.3);
-  if(AUD.fm1){ AUD.fm1.frequency.setTargetAtTime(850+rpm*0.015,t,0.1); AUD.fm2.frequency.setTargetAtTime(2100+rpm*0.03,t,0.1); }
-  if(rival){ const g=Math.max(0,1-rival.dist/180); AUD.rg.gain.setTargetAtTime(g*g*0.08,t,0.1); AUD.ro.frequency.setTargetAtTime((rival.rpm/60*3)*(1+rival.rel*0.0015),t,0.1); if(AUD.pan) AUD.pan.pan.setTargetAtTime(Math.max(-1,Math.min(1,(rival.px||0)/40)),t,0.1); } else AUD.rg.gain.setTargetAtTime(0,t,0.1); }
+function audioUpdate(H,rival,dt,cam){ if(!AUD.ctx) return; AUD.acc=(AUD.acc||0)+dt; if(AUD.acc<0.033) return; AUD.acc=0; const cock=cam===2;
+  if(AUD.lastThr>0.6&&H.thr<0.2&&H.rpm>8500&&H.u>20){ const n=2+Math.floor(Math.random()*4); for(let k=0;k<n;k++) setTimeout(()=>crackle(0.22+Math.random()*0.2),k*55+Math.random()*40); }
+  if(AUD.lastGear&&H.gear!==AUD.lastGear&&H.u>8) crackle(0.28);
+  AUD.lastThr=H.thr; AUD.lastGear=H.gear;
+  const C=AUD.ctx, t=C.currentTime;
+  AUD.master.gain.setTargetAtTime(cock?0.95:0.72,t,0.2);
+  const rpm=H.rpm, f0=rpm/60*3, thr=H.thr, sp=Math.max(0,H.u);
+  const load=Math.min(1,0.22+thr*0.85+(rpm/15000)*0.3);
+  const cut=H.shiftT>0?0.32:1;
+  AUD.eBright.o.frequency.setTargetAtTime(f0,t,0.04); AUD.eDark.o.frequency.setTargetAtTime(f0*0.998,t,0.04);
+  AUD.eGrit.o.frequency.setTargetAtTime(f0*2.01,t,0.04); AUD.eSub.o.frequency.setTargetAtTime(f0*0.5,t,0.05);
+  AUD.pulse.frequency.setTargetAtTime(f0,t,0.04);
+  AUD.eBright.g.gain.setTargetAtTime((0.18+0.34*thr)*cut,t,0.05);
+  AUD.eDark.g.gain.setTargetAtTime((0.36-0.16*thr)*cut,t,0.05);
+  AUD.eGrit.g.gain.setTargetAtTime((0.05+0.13*thr)*(rpm/14000)*cut,t,0.05);
+  AUD.eSub.g.gain.setTargetAtTime((0.15+0.17*thr)*cut,t,0.06);
+  AUD.pulseG.gain.setTargetAtTime((0.10+0.30*load)*cut,t,0.06);
+  AUD.comb.gain.setTargetAtTime(1-(0.08+0.26*load),t,0.06);
+  AUD.lp.frequency.setTargetAtTime((600+rpm*0.30+thr*1500)*(cock?0.62:1),t,0.08);
+  AUD.lp.Q.setTargetAtTime(0.7+load*1.3,t,0.1);
+  AUD.eng.gain.setTargetAtTime((0.09+0.14*thr+0.05*(rpm/15000))*cut,t,0.06);
+  if(AUD.fm1){ AUD.fm1.frequency.setTargetAtTime(760+rpm*0.017+thr*160,t,0.08); AUD.fm2.frequency.setTargetAtTime(1900+rpm*0.030+thr*420,t,0.08); AUD.fm3.frequency.setTargetAtTime(360+rpm*0.006,t,0.08); }
+  const tw1=1800+rpm*0.42+thr*420;
+  AUD.turbo.frequency.setTargetAtTime(tw1,t,0.05); AUD.turboG.gain.setTargetAtTime(0.009*(0.35+thr)*(rpm/15000)*(cock?1.4:1),t,0.06);
+  AUD.turbo2.frequency.setTargetAtTime(tw1*1.98,t,0.05); AUD.turbo2G.gain.setTargetAtTime(0.0035*(0.3+thr)*(rpm/15000),t,0.06);
+  AUD.air.g.gain.setTargetAtTime(Math.min(0.085,(0.015+0.07*thr)*(rpm/15000)),t,0.08); AUD.air.f.frequency.setTargetAtTime(1900+rpm*0.12,t,0.08);
+  AUD.intake.g.gain.setTargetAtTime(Math.min(0.065,(0.01+0.055*thr)*(0.3+rpm/15000)),t,0.08); AUD.intake.f.frequency.setTargetAtTime(700+rpm*0.09+thr*300,t,0.08);
+  const sl=Math.max(Math.abs(H.slipF)*0.8,Math.abs(H.slipR))*Math.min(1,sp/20);
+  const sq=Math.max(0,sl-0.05)*(H.surf==='grass'?0.35:1)+(H.lockF?0.5:0)+(H.spin?0.28:0);
+  AUD.tyre.g.gain.setTargetAtTime(Math.min(0.30,sq*0.85),t,0.04); AUD.tyre.f.frequency.setTargetAtTime(1200+sq*1700+sp*2,t,0.05);
+  AUD.tyre2.g.gain.setTargetAtTime(Math.min(0.11,sq*0.38),t,0.05); AUD.tyre2.f.frequency.setTargetAtTime(2400+sq*2400,t,0.05);
+  AUD.wind.g.gain.setTargetAtTime(Math.min(0.19,sp/95*0.18),t,0.1); AUD.wind.f.frequency.setTargetAtTime(260+sp*7,t,0.1);
+  AUD.rumble.g.gain.setTargetAtTime((H.surf==='kerb'||H.surf==='grass'||H.surf==='paved')?Math.min(0.36,sp/60*0.36):0,t,0.04);
+  AUD.rumble.f.frequency.setTargetAtTime(H.surf==='kerb'?150:85,t,0.05);
+  AUD.brake.g.gain.setTargetAtTime(Math.min(0.09,(H.brk||0)*Math.min(1,sp/45)*0.09),t,0.05); AUD.brake.f.frequency.setTargetAtTime(4000+sp*13,t,0.08);
+  AUD.crowd.g.gain.setTargetAtTime(cock?0.012:0.026,t,0.3);
+  AUD.drive.frequency.setTargetAtTime(f0*(H.gear?1/(1+H.gear*0.16):1)*3.2,t,0.06);
+  AUD.driveG.gain.setTargetAtTime(Math.min(0.011,sp/300*0.011),t,0.08);
+  if(AUD.wet) AUD.wet.gain.setTargetAtTime(cock?0.05:0.16,t,0.2);
+  if(rival){ const g=Math.max(0,1-rival.dist/180); const dop=1+Math.max(-0.16,Math.min(0.16,(rival.rel||0)/400));
+    AUD.rg.gain.setTargetAtTime(g*g*0.09,t,0.1); AUD.ro.frequency.setTargetAtTime((rival.rpm/60*3)*dop,t,0.06);
+    AUD.rf.frequency.setTargetAtTime(700+g*1400,t,0.1); AUD.rn.g.gain.setTargetAtTime(g*g*0.03,t,0.1);
+    if(AUD.pan) AUD.pan.pan.setTargetAtTime(Math.max(-1,Math.min(1,(rival.px||0)/40)),t,0.1); }
+  else { AUD.rg.gain.setTargetAtTime(0,t,0.1); AUD.rn.g.gain.setTargetAtTime(0,t,0.1); }
+}
 
 // ---------- cockpit instruments (child of camera) ----------
 let cockpit=null, wheelCanvas=null, wheelCtx=null, wheelTex=null, ledMeshes=[];
