@@ -922,6 +922,7 @@ function audioInit(){ if(AUD.ctx) return; try{
   const sat=shaper(2.6);
   const comb=C.createGain(); comb.gain.value=0.75;
   sat.connect(comb); comb.connect(lp); lp.connect(eng); eng.connect(bus);
+  AUD.lp=lp; AUD.eng=eng;
   const eo=(type,gain)=>{ const o=C.createOscillator(); o.type=type; const g=C.createGain(); g.gain.value=gain; o.connect(g); g.connect(sat); o.start(); return {o:o,g:g}; };
   const bright=eo('sawtooth',0), dark=eo('sawtooth',0), grit=eo('square',0), sub=eo('triangle',0);
   AUD.eBright=bright; AUD.eDark=dark; AUD.eGrit=grit; AUD.eSub=sub;
