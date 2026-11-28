@@ -686,11 +686,31 @@ function asphaltTex(){ const c=mkCanvas(128,256),x=c.getContext('2d'); x.fillSty
   const g=x.createLinearGradient(0,0,128,0); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(0.22,'rgba(0,0,0,0)'); g.addColorStop(0.36,'rgba(8,8,10,.30)'); g.addColorStop(0.5,'rgba(0,0,0,.08)'); g.addColorStop(0.64,'rgba(8,8,10,.30)'); g.addColorStop(0.78,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(0,0,128,256);
   x.fillStyle='rgba(235,235,235,.92)'; x.fillRect(3,0,3,256); x.fillRect(122,0,3,256); return mkTex(c); }
 function grassTex(decor){ const c=mkCanvas(256,256),x=c.getContext('2d'); const base=decor==='city'?[110,112,108]:(decor==='forest'?[52,92,46]:decor==='open'?[92,138,62]:[70,118,52]); x.fillStyle='rgb('+base+')'; x.fillRect(0,0,256,256); for(let i=0;i<9000;i++){ const k=(Math.random()-0.5)*34; x.fillStyle='rgb('+(base[0]+k|0)+','+(base[1]+k*1.2|0)+','+(base[2]+k|0)+')'; x.fillRect(Math.random()*256,Math.random()*256,2,2+Math.random()*3); } return mkTex(c,1,1); }
-function crowdTex(){ const c=mkCanvas(32,128),x=c.getContext('2d'); x.fillStyle='#4a505a'; x.fillRect(0,0,32,128); // u = up the tier (feet to head), v = along the track (16 spectators per tile)
-  const pal=['#8c5b5b','#a5a5a5','#5b6f8e','#a0955f','#3d4046','#94704a','#5b7d68','#868686','#b8b8b8','#6a4c8a'], sk=['#c4a285','#b08764','#85583c'];
-  for(let k=0;k<16;k++){ if(Math.random()<0.12) continue; const y=k*8+1; x.fillStyle=pal[Math.random()*pal.length|0]; x.fillRect(3,y,15,6); x.fillStyle=sk[Math.random()*sk.length|0]; x.fillRect(19,y+1,7,5); if(Math.random()<0.3){ x.fillStyle=pal[Math.random()*pal.length|0]; x.fillRect(25,y+1,3,5); } }
-  const t=mkTex(c); return t; }
+function crowdTex(){ const W=256,H=1024,c=mkCanvas(W,H),x=c.getContext('2d');
+  // canvas x = up the tier (feet -> head), canvas y = along the track (32 spectators per tile)
+  const bg=x.createLinearGradient(0,0,W,0); bg.addColorStop(0,'#1b1e23'); bg.addColorStop(0.4,'#292d34'); bg.addColorStop(1,'#373c44'); x.fillStyle=bg; x.fillRect(0,0,W,H);
+  x.fillStyle='#15181c'; x.fillRect(0,0,W,16); x.fillStyle='#4c515a'; x.fillRect(0,16,W,9);
+  const shirts=['#c0392b','#2c3e50','#ecf0f1','#2980b9','#f39c12','#16a085','#8e44ad','#d35400','#34495e','#bdc3c7','#e74c3c','#1abc9c','#f1c40f','#7f8c8d','#c9d6df','#a93226'];
+  const skins=['#e8c39e','#d3a273','#b57b4c','#8a5a34','#5f3c22'];
+  const N=32, ph=H/N;
+  for(let k=0;k<N;k++){ const r=mulberry(k*7919+13), y0=k*ph, my=y0+ph/2, w=ph*(0.72+r()*0.16);
+    if(r()<0.10) continue; const sk=skins[r()*skins.length|0], sh=shirts[r()*shirts.length|0];
+    x.fillStyle='rgba(0,0,0,.35)'; x.beginPath(); x.ellipse(96,my,w*0.55,w*0.22,0,0,6.283); x.fill();
+    x.fillStyle='#20242a'; x.fillRect(10,my-w*0.34,96,w*0.68);
+    x.fillStyle=sh; x.beginPath(); x.moveTo(96,my-w*0.52); x.lineTo(198,my-w*0.62); x.lineTo(198,my+w*0.62); x.lineTo(96,my+w*0.52); x.closePath(); x.fill();
+    if(r()<0.3){ x.fillRect(190,my-w*1.02,48,w*0.22); x.fillRect(190,my+w*0.8,48,w*0.22); } else { x.fillRect(150,my-w*0.82,50,w*0.2); x.fillRect(150,my+w*0.62,50,w*0.2); }
+    x.fillStyle=sk; x.fillRect(198,my-w*0.13,16,w*0.26); x.beginPath(); x.arc(222,my,w*0.3,0,6.283); x.fill();
+    x.fillStyle=r()<0.4?'#20242a':'#3a2a1e'; x.beginPath(); x.arc(222,my,w*0.3,-Math.PI*0.55,Math.PI*0.55); x.fill(); }
+  const t=mkTex(c); t.anisotropy=4; return t; }
 function adTex(){ const c=mkCanvas(64,1024),x=c.getContext('2d'); const cols=[['#d11a2a','#fff'],['#12408f','#ffd400'],['#111','#e10600'],['#0a7a4d','#fff'],['#f2f2f2','#d11a2a'],['#ff7a00','#111'],['#5b2a86','#fff'],['#0c4f9c','#fff']]; for(let p=0;p<8;p++){ const y0=p*128, cc=cols[p]; x.fillStyle=cc[0]; x.fillRect(0,y0,64,128); x.fillStyle=cc[1]; if(p%3===0){ x.fillRect(0,y0+44,64,12); x.fillRect(0,y0+70,64,6); } else if(p%3===1){ x.beginPath(); x.arc(32,y0+64,20,0,6.3); x.fill(); x.fillStyle=cc[0]; x.beginPath(); x.arc(38,y0+64,14,0,6.3); x.fill(); } else { for(let k=0;k<4;k++) x.fillRect(8+k*13,y0+30+k*4,8,60-k*8); } x.fillStyle='rgba(0,0,0,.25)'; x.fillRect(0,y0,64,3); } return mkTex(c); }
+const BOARD_ADS=[['#d11a2a','#ffffff','APEX'],['#12408f','#ffd400','VELOX'],['#0e0e10','#e10600','KINETIC'],['#0a7a4d','#ffffff','TORQUE'],['#f2f2f2','#d11a2a','GRID'],['#ff7a00','#111111','NITRO'],['#5b2a86','#ffffff','AEROFORM'],['#0c4f9c','#ffffff','PULSE']];
+const BOARD_TEX={}, BOARD_MAT={};
+function boardTex(i){ if(BOARD_TEX[i]) return BOARD_TEX[i]; const a=BOARD_ADS[i%BOARD_ADS.length];
+  const c=mkCanvas(1024,180),x=c.getContext('2d'); x.fillStyle=a[0]; x.fillRect(0,0,1024,180);
+  x.fillStyle=a[1]; x.font='bold 116px Arial, Helvetica, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(a[2],512,96);
+  x.globalAlpha=0.9; x.fillRect(0,158,1024,9); x.globalAlpha=1; x.fillStyle='rgba(0,0,0,.28)'; x.fillRect(0,0,1024,7); x.fillRect(0,173,1024,7);
+  const t=mkTex(c); t.anisotropy=8; return (BOARD_TEX[i]=t); }
+function boardMat(i){ if(BOARD_MAT[i]) return BOARD_MAT[i]; return (BOARD_MAT[i]=new THREE.MeshStandardMaterial({map:boardTex(i),roughness:0.6,metalness:0.05,side:THREE.DoubleSide})); }
 function numTex(n){ const c=mkCanvas(128,128),x=c.getContext('2d'); x.fillStyle='#f4f4f4'; x.fillRect(0,0,128,128); x.fillStyle='#d11a2a'; x.fillRect(0,0,128,16); x.fillStyle='#111'; x.font='bold 84px Arial'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(String(n),64,72); return new THREE.CanvasTexture(c); }
 function windowTex(){ const c=mkCanvas(64,128),x=c.getContext('2d'); x.fillStyle='#e8e2d4'; x.fillRect(0,0,64,128); for(let yy=4;yy<124;yy+=12) for(let xx=4;xx<60;xx+=10){ x.fillStyle=Math.random()<0.2?'#f6e7a8':'#3b4a5c'; x.fillRect(xx,yy,6,7); } return mkTex(c); }
 // crossed billboard quads (two planes at 90 deg) for tree sprites
@@ -797,6 +817,12 @@ function buildWorld(T){
     // fence behind wall on open circuits
     if(T.decor!=='city'){ const F=side>0?(i=>pointAt(T,i,wallDist(T,i*T.ds,1)+0.15,wallH+0.01)):(i=>pointAt(T,i,-wallDist(T,i*T.ds,-1)-0.15,wallH+0.01)), F2=side>0?(i=>pointAt(T,i,wallDist(T,i*T.ds,1)+0.15,3.4)):(i=>pointAt(T,i,-wallDist(T,i*T.ds,-1)-0.15,3.4)); wg.add(new THREE.Mesh(stripGeo(T,F,F2,i=>[0.18,0.19,0.2],i=>(Math.floor(i/2)%4)!==0,0,false,2),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:0.5}))); } };
   wr(1); wr(-1);
+  // trackside sponsor hoardings above the barriers
+  { const pg=new THREE.PlaneGeometry(9,1.58); let bi=0; const step=Math.max(9,Math.round(52/T.ds));
+    for(const side of [1,-1]){ for(let i=0;i<N;i+=step){ if(pitS(i)) continue; const wd=wallDist(T,i*T.ds,side);
+        const p=pointAt(T,i,side*(wd-0.28),wallH+0.82); const psi=T.psi[i];
+        const pl=new THREE.Mesh(pg,boardMat(bi++)); pl.position.set(p[0],p[1],p[2]);
+        pl.rotation.y=side>0?-(psi+Math.PI/2):(Math.PI/2-psi); pl.castShadow=true; wg.add(pl); } } }
   // corner number boards on the outside of each corner
   { let num=0, i=0; const th=0.0065; while(i<N){ if(Math.abs(T.k[i])>th){ let j=i, apex=i, mx=0; while(j<N&&(Math.abs(T.k[j])>th*0.7||(j+14<N&&Math.abs(T.k[j+14])>th))){ if(Math.abs(T.k[j])>mx){ mx=Math.abs(T.k[j]); apex=j; } j++; } if(j-i>6){ num++; const side=T.k[apex]>0?-1:1; const p=pointAt(T,apex,side*(wallDist(T,apex*T.ds,side)+1.0),3.4); const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:numTex(num)})); sp.position.set(p[0],p[1],p[2]); sp.scale.set(3.2,3.2,1); wg.add(sp); } i=Math.max(j,i+1); } else i++; } }
   // start/finish line + gantry
@@ -824,7 +850,7 @@ function buildWorld(T){
   const crowd=crowdTex(); const standMat=new THREE.MeshStandardMaterial({map:crowd,roughness:0.8,metalness:0.02,side:THREE.DoubleSide}), roofMat=new THREE.MeshStandardMaterial({color:0xcfd3da,roughness:0.45,metalness:0.25,side:THREE.DoubleSide}), concMat=new THREE.MeshStandardMaterial({color:0x8a8e94,roughness:0.9,metalness:0.02,side:THREE.DoubleSide});
   const addStand=(s0,len,side,tiers,dist)=>{ const i0=Math.floor(s0/T.ds), n=Math.floor(len/T.ds); const idxs=[]; for(let k=0;k<n;k++) idxs.push((i0+k+N)%N); const inN=(i)=>idxs.indexOf(i)>=0; const set={}; idxs.forEach(i=>set[i]=1); const msk=(i)=>set[i]===1;
     for(let t=0;t<tiers;t++){ const d0=(wallDist(T,s0,side)+dist+t*1.5)*side, y0=1.2+t*1.15; const A=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0), B=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0+1.15), C=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+(t+1)*1.5)*side,y0+1.15);
-      const g1=stripGeo(T,A,B,null,msk,6,true), g2=stripGeo(T,B,C,null,msk); const m1=new THREE.Mesh(g1,standMat); wg.add(m1); wg.add(new THREE.Mesh(g2,concMat)); }
+      const g1=stripGeo(T,A,B,null,msk,16,true), g2=stripGeo(T,B,C,null,msk); const m1=new THREE.Mesh(g1,standMat); wg.add(m1); wg.add(new THREE.Mesh(g2,concMat)); }
     };
   if(Q.stands){ const hs=T.pitSpec.in*Lt; addStand(Lt-420,520,-1,6,3.5); addStand(Lt-300,300,1,4,(T.decor==='city'?19:22)); 
     // corner stands on the outside of the sharpest turns
