@@ -1,9 +1,10 @@
 {
   "env": "sky.hdr",
-  "background": false,
-  "envIntensity": 1.0,
+  "background": true,
+  "envIntensity": 1.15,
   "toneMapping": true,
-  "exposure": 1.0,
-  "asphalt": { "map": "asphalt_diff.jpg", "normal": "asphalt_nor.jpg", "rough": "asphalt_rough.jpg", "rx": 1, "ry": 1 },
-  "grass":   { "map": "grass_diff.jpg",   "normal": "grass_nor.jpg",   "rough": "grass_rough.jpg", "rx": 1, "ry": 1 }
+  "exposure": 1.06,
+  "srgb": true,
+  "asphalt": { "map": "asphalt_diff.jpg", "normal": "asphalt_nor.jpg", "rough": "asphalt_rough.jpg", "rx": 1, "ry": 1, "roughness": 0.95 },
+  "grass":   { "map": "grass_diff.jpg",   "normal": "grass_nor.jpg",   "rough": "grass_rough.jpg",   "rx": 1, "ry": 1, "tile": 8 }
 }
