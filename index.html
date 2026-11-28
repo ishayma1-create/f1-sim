@@ -235,11 +235,18 @@ function stepCar(car,inp,dt,T){
   if(inp.thrKbd&&car.assistSteer){ car.thr+=CLAMP(thrT-car.thr,-dt*9,dt*3.6); } else car.thr+=(thrT-car.thr)*Math.min(1,dt*14); car.brk+=(brkT-car.brk)*Math.min(1,dt*(brkT>car.brk?16:30));
   const vms=Math.max(0,car.u);
   const dmax=0.34/(1+Math.pow(vms/42,2)); // max wheel angle falls with speed (rack ratio / driver reach)
-  let steerTarget=CLAMP(inp.steer,-1,1)*dmax*(1-0.35*car.wingDmg);
-  if(car.assistSteer&&vms>6){ const ex=Math.abs(car.slipR)-0.07; if(ex>0) steerTarget+=-Math.sign(car.r||1)*0*0+Math.sign(car.slipR)*Math.min(ex*1.1,0.12); }
-  if(car.assistSteer&&inp.kbd){ // keyboard: rate-limit so a tap is not a full-lock slam
-    const rate=(2.4/(1+vms/18)+0.6)*dmax*4; const d=steerTarget-car.steer; car.steer+=CLAMP(d,-rate*dt,rate*dt);
-  } else car.steer+=(steerTarget-car.steer)*Math.min(1,dt*22);
+  // analog steering input: keys ramp in and spring back, sticks are lightly filtered
+  const rawSteer=CLAMP(inp.steer,-1,1), aK=car.assistSteer?1:1.55;
+  let sIn=Number.isFinite(car.steerIn)?car.steerIn:rawSteer;
+  if(inp.kbd){
+    const into=(3.2/(1+vms/22)+1.1)*aK, back=(5.5/(1+vms/50)+2.2)*aK;
+    const d=rawSteer-sIn, same=(rawSteer!==0&&Math.sign(d)===Math.sign(rawSteer)), rate=same?into:back;
+    sIn+=CLAMP(d,-rate*dt,rate*dt);
+  } else sIn+=(rawSteer-sIn)*Math.min(1,dt*(car.assistSteer?24:34));
+  car.steerIn=CLAMP(sIn,-1,1);
+  let steerTarget=car.steerIn*dmax*(1-0.35*car.wingDmg);
+  if(car.assistSteer&&vms>6){ const ex=Math.abs(car.slipR)-0.07; if(ex>0) steerTarget+=Math.sign(car.slipR)*Math.min(ex*1.1,0.12); }
+  { const mr=(7.0/(1+vms/26)+2.6)*dmax; car.steer+=CLAMP(steerTarget-car.steer,-mr*dt,mr*dt); }
   const delta=car.steer;
   // ----- surface / environment -----
   const nr=trackNearest(T,car.x,car.z,car.hint); car.hint=nr.i; car.d=nr.d; car.s=nr.s;
@@ -696,6 +703,27 @@ function asphaltTex(){ const c=mkCanvas(128,256),x=c.getContext('2d'); x.fillSty
   const g=x.createLinearGradient(0,0,128,0); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(0.22,'rgba(0,0,0,0)'); g.addColorStop(0.36,'rgba(8,8,10,.30)'); g.addColorStop(0.5,'rgba(0,0,0,.08)'); g.addColorStop(0.64,'rgba(8,8,10,.30)'); g.addColorStop(0.78,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(0,0,128,256);
   x.fillStyle='rgba(235,235,235,.92)'; x.fillRect(3,0,3,256); x.fillRect(122,0,3,256); return mkTex(c); }
 function grassTex(decor){ const c=mkCanvas(256,256),x=c.getContext('2d'); const base=decor==='city'?[110,112,108]:(decor==='forest'?[52,92,46]:decor==='open'?[92,138,62]:[70,118,52]); x.fillStyle='rgb('+base+')'; x.fillRect(0,0,256,256); for(let i=0;i<9000;i++){ const k=(Math.random()-0.5)*34; x.fillStyle='rgb('+(base[0]+k|0)+','+(base[1]+k*1.2|0)+','+(base[2]+k|0)+')'; x.fillRect(Math.random()*256,Math.random()*256,2,2+Math.random()*3); } return mkTex(c,1,1); }
+const CROWD_SPOTS=[];
+function buildCrowd(wg){
+  const n=CROWD_SPOTS.length; if(!n) return;
+  const bodyGeo=new THREE.BoxGeometry(0.36,0.6,0.3); bodyGeo.translate(0,0.3,0);
+  const headGeo=new THREE.SphereGeometry(0.115,6,4); headGeo.translate(0,0.73,0);
+  const bodies=new THREE.InstancedMesh(bodyGeo,new THREE.MeshStandardMaterial({roughness:0.88,metalness:0.02}),n);
+  const heads=new THREE.InstancedMesh(headGeo,new THREE.MeshStandardMaterial({roughness:0.8,metalness:0.02}),n);
+  const shirts=[0xb23b32,0x2f4763,0xdfe3e6,0x2f6fa3,0xc98a2e,0x2c7a63,0x6a4a86,0xa85a34,0x3b4a5c,0x9aa1a8,0xa33a34,0x2f8f7d,0xc9a83a,0x6c737b,0xcdd4da,0x8c3a35].map(h=>new THREE.Color(h).convertSRGBToLinear());
+  const skins=[0xe3bd97,0xcfa072,0xb07648,0x855633,0x5d3b23].map(h=>new THREE.Color(h).convertSRGBToLinear());
+  const mtx=new THREE.Matrix4(), q=new THREE.Quaternion(), up=new THREE.Vector3(0,1,0), pv=new THREE.Vector3(), sv=new THREE.Vector3();
+  for(let i=0;i<n;i++){ const s=CROWD_SPOTS[i], r=s.r;
+    pv.set(s.x,s.y,s.z); q.setFromAxisAngle(up,Math.atan2(-s.side*Math.cos(s.psi),-s.side*Math.sin(s.psi))+(r-0.5)*0.35);
+    sv.set(1,0.9+r*0.24,1); mtx.compose(pv,q,sv);
+    bodies.setMatrixAt(i,mtx); heads.setMatrixAt(i,mtx);
+    bodies.setColorAt(i,shirts[(r*997|0)%shirts.length]); heads.setColorAt(i,skins[(r*613|0)%skins.length]);
+  }
+  bodies.instanceMatrix.needsUpdate=true; heads.instanceMatrix.needsUpdate=true;
+  if(bodies.instanceColor) bodies.instanceColor.needsUpdate=true;
+  if(heads.instanceColor) heads.instanceColor.needsUpdate=true;
+  bodies.castShadow=true; wg.add(bodies); wg.add(heads);
+}
 const SIGN_CODES=['FER','RBR','MER','MCL','AMR','ALP','WIL','RB','SAU','HAS'];
 function teamLogoTex(i){ const tm=TEAMS[i%TEAMS.length], hx='#'+tm.c.toString(16).padStart(6,'0'), ax='#'+tm.a.toString(16).padStart(6,'0');
   const code=SIGN_CODES[i]||tm.n.slice(0,3).toUpperCase();
@@ -891,7 +919,7 @@ function buildWorld(T){
   }
   { const pm0=new THREE.Mesh(mergeParts(pitParts),lam(true)); pm0.castShadow=true; pm0.receiveShadow=true; wg.add(pm0); }
   // grandstands
-  const crowd=crowdTex(); const standMat=new THREE.MeshStandardMaterial({map:crowd,roughness:0.8,metalness:0.02,side:THREE.DoubleSide}), roofMat=new THREE.MeshStandardMaterial({color:0xcfd3da,roughness:0.45,metalness:0.25,side:THREE.DoubleSide}), concMat=new THREE.MeshStandardMaterial({color:0x8a8e94,roughness:0.9,metalness:0.02,side:THREE.DoubleSide});
+  const standMat=new THREE.MeshStandardMaterial({color:0x2a2f38,roughness:0.92,metalness:0.02,side:THREE.DoubleSide}), roofMat=new THREE.MeshStandardMaterial({color:0xcfd3da,roughness:0.45,metalness:0.25,side:THREE.DoubleSide}), concMat=new THREE.MeshStandardMaterial({color:0x8a8e94,roughness:0.9,metalness:0.02,side:THREE.DoubleSide});
   const addStand=(s0,len,side,tiers,dist)=>{ const i0=Math.floor(s0/T.ds), n=Math.floor(len/T.ds); const idxs=[]; for(let k=0;k<n;k++) idxs.push((i0+k+N)%N); const inN=(i)=>idxs.indexOf(i)>=0; const set={}; idxs.forEach(i=>set[i]=1); const msk=(i)=>set[i]===1;
     for(let t=0;t<tiers;t++){ const d0=(wallDist(T,s0,side)+dist+t*1.5)*side, y0=1.2+t*1.15; const A=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0), B=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0+1.15), C=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+(t+1)*1.5)*side,y0+1.15);
       const g1=stripGeo(T,A,B,null,msk,32,true), g2=stripGeo(T,B,C,null,msk); const m1=new THREE.Mesh(g1,standMat); wg.add(m1); wg.add(new THREE.Mesh(g2,concMat)); }
@@ -900,10 +928,15 @@ function buildWorld(T){
     const rfA=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist-1.4)*side,topY+3.2), rfB=i=>pointAt(T,i,dd(i)*side,topY+3.2);
     wg.add(new THREE.Mesh(stripGeo(T,rfA,rfB,null,msk),roofMat));
     wg.add(new THREE.Mesh(stripGeo(T,rfB,i=>pointAt(T,i,dd(i)*side,topY+3.55),null,msk),roofMat));
+    for(let s=s0;s<s0+len;s+=1.05){ const i=((Math.floor(s/T.ds)%T.N)+T.N)%T.N, wd=wallDist(T,s,side);
+      for(let t=0;t<tiers;t++){ const r=mulberry(Math.floor(s*7.31)*131+t*977)(); if(r<0.13) continue;
+        const lat=(wd+dist+t*1.5+0.62)*side, y=1.2+(t+1)*1.15, p=pointAt(T,i,lat,y);
+        CROWD_SPOTS.push({x:p[0],y:p[1],z:p[2],psi:T.psi[i],side:side,r:r}); } }
     };
   if(Q.stands){ const hs=T.pitSpec.in*Lt; addStand(Lt-420,520,-1,6,3.5); addStand(Lt-300,300,1,4,(T.decor==='city'?19:22)); 
     // corner stands on the outside of the sharpest turns
     const cs=[]; for(let i=0;i<N;i+=20){ let m=0; for(let k=0;k<20;k++) m=Math.max(m,Math.abs(T.k[(i+k)%N])); cs.push([m,i,T.k[(i+10)%N]]); } cs.sort((a,b)=>b[0]-a[0]); const used=[]; let cnt=0; for(const c of cs){ if(cnt>=5) break; const s=c[1]*T.ds; if(Math.min(s,Lt-s)<600) continue; if(used.some(u=>Math.min(Math.abs(u-s),Lt-Math.abs(u-s))<500)) continue; used.push(s); addStand(s-60,170,c[2]>0?-1:1,5,4.0); cnt++; } }
+  buildCrowd(wg);
   // --- terrain (follows the elevation profile) ---
   const R0=Math.max(wallDist(T,0,1),T.width/2+1.4+(T.grass?5.5:0.6)+T.wall)+14, FALL=420, R1=R0+FALL, TC=120; const th={}; for(let i=0;i<N;i+=4){ const k=Math.floor(T.x[i]/TC)+','+Math.floor(T.z[i]/TC); (th[k]=th[k]||[]).push(i); }
   const smooth=(u)=>{ u=Math.max(0,Math.min(1,u)); return u*u*(3-2*u); };
@@ -977,7 +1010,7 @@ function cycleCam(){ camMode=(camMode+1)%4; raceMsg('מצלמה: '+CAMS[camMode]
 function cycleERS(){ const H=RACE.H; H.ersMode=(H.ersMode+1)%3; raceMsg('ERS: '+['חסכוני','מאוזן','התקפי'][H.ersMode],1400); }
 function toggleAuto(){ const H=RACE.H; H.auto=!H.auto; raceMsg(H.auto?'תיבה אוטומטית':'תיבה ידנית (E / Q)',1500); }
 function cyclePitTyre(){ const o=['soft','medium','hard']; RACE.pitCompound=o[(o.indexOf(RACE.pitCompound)+1)%3]; raceMsg('צמיג לפיט: '+COMPOUNDS[RACE.pitCompound].name,1800); }
-function doReset(){ const R=RACE,H=R.H,T=R.T; if(R.state==='grid'||R.state==='lights') return; const nr=trackNearest(T,H.x,H.z,H.hint); const p=trackPos(T,nr.s,0); H.x=p.x; H.z=p.z; H.psi=p.psi; H.u=0; H.v=0; H.r=0; H.steer=0; H.hint=nr.i; if(R.mode==='race'){ H.penTime+=3; raceMsg('החזרה לטראק +3 שנ׳',2500,'bad'); } else raceMsg('הוחזרת לטראק',1500); }
+function doReset(){ const R=RACE,H=R.H,T=R.T; if(R.state==='grid'||R.state==='lights') return; const nr=trackNearest(T,H.x,H.z,H.hint); const p=trackPos(T,nr.s,0); H.x=p.x; H.z=p.z; H.psi=p.psi; H.u=0; H.v=0; H.r=0; H.steer=0; H.steerIn=0; H.hint=nr.i; if(R.mode==='race'){ H.penTime+=3; raceMsg('החזרה לטראק +3 שנ׳',2500,'bad'); } else raceMsg('הוחזרת לטראק',1500); }
 function togglePause(){ if(!running) return; paused=!paused; $('pause').style.display=paused?'flex':'none'; if(AUD.ctx){ paused?AUD.ctx.suspend():AUD.ctx.resume(); } }
 window.addEventListener('gamepadconnected',e=>{ try{ raceMsg('בקר מחובר: '+String(e.gamepad.id).slice(0,40)+' ('+(e.gamepad.mapping||'לא סטנדרטי')+')',4000); }catch(_){} });
 window.addEventListener('gamepaddisconnected',()=>{ try{ raceMsg('הבקר התנתק',2000); }catch(_){} });
@@ -992,15 +1025,16 @@ function readInput(){
   inp.thr=(keys.KeyW||keys.ArrowUp||touch.gas)?1:0; inp.thrKbd=inp.thr>0; inp.brk=(keys.KeyS||keys.ArrowDown||touch.brk)?1:0;
   const kl=keys.KeyA||keys.ArrowLeft, kr=keys.KeyD||keys.ArrowRight; const tnow=performance.now(), tdt=Math.min(0.1,Math.max(0.001,(tnow-(readInput.tp||tnow))/1000)); readInput.tp=tnow;
   { const tgt=(touch.r?1:0)-(touch.l?1:0); let ts=readInput.ts||0; const hu0=(typeof RACE!=='undefined'&&RACE&&RACE.H)?RACE.H.u:0; const rate=tgt===0?5.5:(Math.sign(tgt)!==Math.sign(ts)&&ts!==0?6:(1.7+1.6*Math.max(0,Math.min(1,1-hu0/30)))); ts+=Math.max(-rate*tdt,Math.min(rate*tdt,tgt-ts)); readInput.ts=ts; readInput.tgt=tgt; }
-  if(kl||kr){ inp.steer=(kr?1:0)-(kl?1:0); inp.kbd=true; }
-  else if(Math.abs(readInput.ts)>0.002){ const hu=(typeof RACE!=='undefined'&&RACE&&RACE.H)?RACE.H.u:0; const sc=1-0.65*Math.max(0,Math.min(1,((hu||0)-30)/45)); inp.steer=readInput.ts*sc; inp.kbd=false; }
+  if(kl||kr){ inp.steer=(kr?1:0)-(kl?1:0); inp.kbd=true; readInput.kbMode=true; }
+  else if(Math.abs(readInput.ts)>0.002){ const hu=(typeof RACE!=='undefined'&&RACE&&RACE.H)?RACE.H.u:0; const sc=1-0.65*Math.max(0,Math.min(1,((hu||0)-30)/45)); inp.steer=readInput.ts*sc; inp.kbd=false; readInput.kbMode=false; }
+  else if(readInput.kbMode){ inp.steer=0; inp.kbd=true; }
   if(CFG.tilt&&tilt.on) tiltInput(inp);
   one.boost=!!(keys.KeyB||keys.ShiftLeft||keys.ShiftRight||touch.boost);
   // gamepad
   const gps=navigator.getGamepads?navigator.getGamepads():[]; let gp=null; for(const g of gps){ if(g&&g.connected){ gp=g; break; } }
   if(padDbg&&padDbg.on) padDebug(gp);
   if(gp){ pad.on=true; const std=gp.mapping==='standard'; let ax=gp.axes[0]||0;
-    if(Math.abs(ax)<0.07&&gp.buttons[14]&&gp.buttons[15]){ if(gp.buttons[14].pressed) ax=-1; else if(gp.buttons[15].pressed) ax=1; } if(Math.abs(ax)<0.07) ax=0; else ax=Math.sign(ax)*Math.pow((Math.abs(ax)-0.07)/0.93,1.5); if(ax!==0){ inp.steer=ax; inp.kbd=false; }
+    if(Math.abs(ax)<0.07&&gp.buttons[14]&&gp.buttons[15]){ if(gp.buttons[14].pressed) ax=-1; else if(gp.buttons[15].pressed) ax=1; } if(Math.abs(ax)<0.06) ax=0; else ax=Math.sign(ax)*Math.pow((Math.abs(ax)-0.06)/0.94,1.35); if(ax!==0){ inp.steer=ax; inp.kbd=false; readInput.kbMode=false; }
     let rt=gp.buttons[7]?gp.buttons[7].value:0, lt=gp.buttons[6]?gp.buttons[6].value:0;
     if(!std&&rt<0.02&&lt<0.02){ const a=(i)=>(gp.axes[i]!==undefined&&gp.axes[i]>-0.99)?(gp.axes[i]+1)/2:0; if(gp.axes.length>=6){ rt=Math.max(rt,a(5)); lt=Math.max(lt,a(4)); } else if(gp.axes.length>=4){ const y=-(gp.axes[3]||0); if(y>0.1) rt=y; else if(y<-0.1) lt=-y; } } if(rt>0.02&&rt>=inp.thr){ inp.thr=rt; inp.thrKbd=false; } if(lt>0.02) inp.brk=Math.max(inp.brk,lt);
     const b=(i)=>gp.buttons[i]&&gp.buttons[i].pressed; const edge=(i,k)=>{ const now=b(i); const was=pad[k]; pad[k]=now; return now&&!was; };
