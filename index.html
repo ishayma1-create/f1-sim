@@ -689,6 +689,19 @@ function crowdTex(){ const c=mkCanvas(32,128),x=c.getContext('2d'); x.fillStyle=
 function adTex(){ const c=mkCanvas(64,1024),x=c.getContext('2d'); const cols=[['#d11a2a','#fff'],['#12408f','#ffd400'],['#111','#e10600'],['#0a7a4d','#fff'],['#f2f2f2','#d11a2a'],['#ff7a00','#111'],['#5b2a86','#fff'],['#0c4f9c','#fff']]; for(let p=0;p<8;p++){ const y0=p*128, cc=cols[p]; x.fillStyle=cc[0]; x.fillRect(0,y0,64,128); x.fillStyle=cc[1]; if(p%3===0){ x.fillRect(0,y0+44,64,12); x.fillRect(0,y0+70,64,6); } else if(p%3===1){ x.beginPath(); x.arc(32,y0+64,20,0,6.3); x.fill(); x.fillStyle=cc[0]; x.beginPath(); x.arc(38,y0+64,14,0,6.3); x.fill(); } else { for(let k=0;k<4;k++) x.fillRect(8+k*13,y0+30+k*4,8,60-k*8); } x.fillStyle='rgba(0,0,0,.25)'; x.fillRect(0,y0,64,3); } return mkTex(c); }
 function numTex(n){ const c=mkCanvas(128,128),x=c.getContext('2d'); x.fillStyle='#f4f4f4'; x.fillRect(0,0,128,128); x.fillStyle='#d11a2a'; x.fillRect(0,0,128,16); x.fillStyle='#111'; x.font='bold 84px Arial'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(String(n),64,72); return new THREE.CanvasTexture(c); }
 function windowTex(){ const c=mkCanvas(64,128),x=c.getContext('2d'); x.fillStyle='#e8e2d4'; x.fillRect(0,0,64,128); for(let yy=4;yy<124;yy+=12) for(let xx=4;xx<60;xx+=10){ x.fillStyle=Math.random()<0.2?'#f6e7a8':'#3b4a5c'; x.fillRect(xx,yy,6,7); } return mkTex(c); }
+// crossed billboard quads (two planes at 90 deg) for tree sprites
+function crossGeo(w,h){ const pos=[],uv=[],idx=[]; const put=(a)=>{ const s=pos.length/3, c=Math.cos(a), sn=Math.sin(a); const pts=[[-0.5,0],[0.5,0],[0.5,1],[-0.5,1]];
+    for(const p of pts){ pos.push(p[0]*w*c, p[1]*h, p[0]*w*sn); } uv.push(0,0,1,0,1,1,0,1); idx.push(s,s+1,s+2,s,s+2,s+3); };
+  put(0); put(Math.PI/2); const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals(); return g; }
+// photoreal-ish foliage: thousands of small leaves with depth-graded greens and alpha
+function treeTex(kind){ const W=256,H=320,c=mkCanvas(W,H),x=c.getContext('2d'),rnd=mulberry(kind==='pine'?9137:4421); x.clearRect(0,0,W,H);
+  const leaf=(px,py,rx,ry,rot,g,al)=>{ x.fillStyle='rgba('+(12+rnd()*34|0)+','+g+','+(20+rnd()*34|0)+','+al+')'; x.beginPath(); x.ellipse(px,py,rx,ry,rot,0,6.283); x.fill(); };
+  if(kind==='pine'){ x.fillStyle='#2e2118'; x.fillRect(W/2-7,H-58,14,58);
+    for(let L=0;L<6;L++){ const top=18+L*40, bot=top+96, hw=16+L*13;
+      for(let i=0;i<260;i++){ const t=rnd(), y=top+t*(bot-top), w=hw*Math.pow(t,0.85); leaf(W/2+(rnd()-0.5)*2*w, y, 2.5+rnd()*8, 3+rnd()*10, rnd()*3.14, (50+rnd()*76)|0, (0.5+rnd()*0.5).toFixed(2)); } } }
+  else { x.strokeStyle='#3b2a1d'; x.lineWidth=11; x.beginPath(); x.moveTo(W/2,H); x.lineTo(W/2-6,H*0.55); x.moveTo(W/2,H*0.72); x.lineTo(W/2-34,H*0.5); x.moveTo(W/2,H*0.66); x.lineTo(W/2+30,H*0.46); x.stroke();
+    for(let i=0;i<1600;i++){ const a=rnd()*6.283, rr=Math.pow(rnd(),0.6); const px=W/2+Math.cos(a)*rr*104, py=H*0.42+Math.sin(a)*rr*96; leaf(px,py,3+rnd()*10,3+rnd()*10,rnd()*3.14,(54+rnd()*88)|0,(0.45+rnd()*0.55).toFixed(2)); } }
+  const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; t.anisotropy=4; return t; }
 
 // generic strip: A(i),B(i) -> [x,y,z]; builds quads between consecutive samples when mask(i) is true
 function stripGeo(T,A,B,colorFn,mask,vscale,uvOn,step){
@@ -825,18 +838,25 @@ function buildWorld(T){
     // harbour water (south side of the bounding box) + yachts-like white boxes
     const wm=new THREE.Mesh(new THREE.PlaneGeometry(ext,ext*0.5),new THREE.MeshLambertMaterial({color:0x1f6fa8})); wm.rotation.x=-Math.PI/2; wm.position.set(cx,-0.1,maxz+ext*0.25+60); wg.add(wm);
   } else if(Q.trees){
-    const nT=decor==='forest'?3200:(decor==='park'?2200:700); const pine=mergeParts([{geo:new THREE.CylinderGeometry(0.3,0.5,3.2,6),m:M4(0,1.6,0),color:0x4e3520},{geo:new THREE.ConeGeometry(3.0,4.2,9),m:M4(0,4.0,0),color:0x24552b,jit:0.06},{geo:new THREE.ConeGeometry(2.5,4.0,9),m:M4(0,6.4,0),color:0x2b6232,jit:0.06},{geo:new THREE.ConeGeometry(1.9,3.8,9),m:M4(0,8.6,0),color:0x326e38,jit:0.06},{geo:new THREE.ConeGeometry(1.2,3.4,8),m:M4(0,10.6,0),color:0x3a7a40,jit:0.06}]);
-    const oak=mergeParts([{geo:new THREE.CylinderGeometry(0.35,0.6,4,6),m:M4(0,2,0),color:0x5a4028},{geo:new THREE.IcosahedronGeometry(3.4,1),m:M4(0,6.6,0,0,0,0,1,0.9,1),color:0x3f7d3a,jit:0.14},{geo:new THREE.IcosahedronGeometry(2.4,1),m:M4(1.6,5.4,0.8),color:0x4a8a40,jit:0.14},{geo:new THREE.IcosahedronGeometry(2.2,1),m:M4(-1.5,5.8,-0.9),color:0x367235,jit:0.14}]);
-    const tg=pine; const mkTrees=(geo,n)=>{ const m=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.9,metalness:0}),n); m.count=0; m.castShadow=true; wg.add(m); return m; };
-    const tmO=(decor==='forest')?null:mkTrees(oak,Math.ceil(nT*0.4)); let cO=0;
-    const tm=new THREE.InstancedMesh(tg,new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.9,metalness:0}),nT); let c=0; const dm=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
+    const nT=decor==='forest'?3000:(decor==='park'?2100:800); const texPine=treeTex('pine'), texOak=treeTex('oak'); const pine=crossGeo(11,15);
+    const oak=crossGeo(12,12);
+    const tg=pine; const mkTrees=(geo,tex,n)=>{ const m=new THREE.InstancedMesh(geo,new THREE.MeshBasicMaterial({map:tex,alphaTest:0.45,side:THREE.DoubleSide,fog:true}),n); m.count=0; wg.add(m); return m; };
+    const tmO=(decor==='forest')?null:mkTrees(oak,texOak,Math.ceil(nT*0.4)); let cO=0;
+    const tm=new THREE.InstancedMesh(tg,new THREE.MeshBasicMaterial({map:texPine,alphaTest:0.45,side:THREE.DoubleSide,fog:true}),nT); let c=0; const dm=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
     for(let tries=0;tries<nT*4&&c<nT;tries++){ const i=Math.floor(rnd()*N), side=rnd()<0.5?-1:1; const wd=wallDist(T,i*T.ds,side); const off=wd+(decor==='forest'?6:12)+rnd()*(decor==='open'?160:70); const p=pointAt(T,i,side*off,0); if(nearTrack(p[0],p[2],wd+4)) continue; const sc=(decor==='forest'?1.0:0.8)+rnd()*1.0; e.set(0,rnd()*6.28,0); q.setFromEuler(e); dm.compose(new THREE.Vector3(p[0],terrH(p[0],p[2])-0.2,p[2]),q,new THREE.Vector3(sc,sc*(0.9+rnd()*0.5),sc)); if(tmO&&rnd()<0.4&&cO<tmO.instanceMatrix.count){ tmO.setMatrixAt(cO++,dm); } else tm.setMatrixAt(c++,dm); }
     if(tmO){ tmO.count=cO; tmO.instanceMatrix.needsUpdate=true; }
-    tm.count=c; tm.instanceMatrix.needsUpdate=true; tm.castShadow=true; wg.add(tm);
+    tm.count=c; tm.instanceMatrix.needsUpdate=true; wg.add(tm);
   }
   // distant hills ring
-  const hp=[]; const hr=Math.max(maxx-minx,maxz-minz)*0.5+2300; for(let k=0;k<26;k++){ const a=k/26*6.283+Math.random()*0.2, r=hr*(0.9+Math.random()*0.25), s=500+Math.random()*700; hp.push({geo:new THREE.ConeGeometry(s,s*0.45,7),m:M4(cx+Math.cos(a)*r,s*0.2,cz+Math.sin(a)*r),color:decor==='city'?0x8ea3b4:0x7d9a8e,jit:0.08}); }
-  const hm=new THREE.Mesh(mergeParts(hp),new THREE.MeshLambertMaterial({vertexColors:true,fog:false})); wg.add(hm);
+  { const cw=1536, ch=320, mc=mkCanvas(cw,ch), mx=mc.getContext('2d'); mx.clearRect(0,0,cw,ch);
+    const layers=[[0.66,'#a7bccd',0.9],[0.54,'#93aabd',1],[0.43,'#7f97ab',1],[0.32,'#6d8599',1]];
+    layers.forEach((L,li)=>{ mx.fillStyle=L[1]; mx.globalAlpha=L[2]; mx.beginPath(); mx.moveTo(0,ch);
+      for(let i=0;i<=72;i++){ const n=Math.sin(i*1.9+li*2.7)*0.5+Math.sin(i*0.63+li*1.3)*0.32+Math.sin(i*3.7+li)*0.18; mx.lineTo(i/72*cw, ch*(1-L[0]+0.09*n)); }
+      mx.lineTo(cw,ch); mx.closePath(); mx.fill(); mx.globalAlpha=1; });
+    const mtex=new THREE.CanvasTexture(mc); mtex.wrapS=THREE.RepeatWrapping; mtex.repeat.set(2,1); mtex.encoding=THREE.sRGBEncoding; mtex.anisotropy=4;
+    const hr=Math.min(4900,Math.max(maxx-minx,maxz-minz)*0.5+2300), hh=hr*0.3;
+    const ring=new THREE.Mesh(new THREE.CylinderGeometry(hr,hr,hh,96,1,true),new THREE.MeshBasicMaterial({map:mtex,transparent:true,depthWrite:false,side:THREE.BackSide,fog:false,alphaTest:0.02}));
+    ring.position.set(cx,hh*0.36,cz); ring.renderOrder=-5; wg.add(ring); }
   wg.traverse(o=>{ if(o.isMesh){ o.receiveShadow=true; } }); toLinear(wg);
   scene.add(wg);
   // sun position & track-specific sky tint
