@@ -424,7 +424,7 @@ function raceSetup(cfg){
   else { const s=Lt-90; const p=trackPos(T,s,0); H.s=s; H.d=0; H.x=p.x; H.z=p.z; H.psi=p.psi; H.u=0; H.gear=1; H.prog=s-Lt; R.state='flying'; R.gridT=0; H.started=true; H.lapStart=0; raceMsg(cfg.mode==='ta'?'TIME ATTACK — חצו את קו הזינוק להתחלת מדידה':'FREE PRACTICE',4000); }
   if(cfg.mode==='race'){ H.x=trackPos(T,H.s,H.d).x; const p=trackPos(T,H.s,H.d); H.x=p.x; H.z=p.z; H.psi=p.psi; }
   H.hint=undefined; const nr=trackNearest(T,H.x,H.z); H.hint=nr.i; H.s=nr.s; H.sPrev=H.s;
-  R.H.pitTeamS=pitBoxS(T,H.team%10);
+  R.H.pitTeamS=pitBoxS(T,H.team%10); R.H.parked=false;
   R.drsArmed=false; R.lap=1;
   return R;
 }
@@ -534,14 +534,14 @@ function raceFrame(dt,inp){
   // sectors
   const sec=Math.floor(3*H.s/Lt); if(H.timing){ if(sec!==R.sec){ if(R.sec!==undefined){ const tt=R.t-(R.secStart||H.lapStart); R.sectorT[R.sec]=tt; if(tt<R.bestSector[R.sec]) R.bestSector[R.sec]=tt; } R.sec=sec; R.secStart=R.t; } }
   // pit lane handling for human
-  const inLane=!H.finished&&inPitZone(T,H.s)&&H.d>T.width/2+1.5;
+  const inLane=inPitZone(T,H.s)&&H.d>T.width/2+1.5;
   if(inLane){ if(!H.inLane){ H.inLane=true; H.pitWarn=false; raceMsg('PIT LANE — limiter 80 km/h',2500); } if(H.u>22.8&&!H.pitWarn&&R.mode==='race'){ H.pitWarn=true; H.penTime+=5; raceMsg('PIT SPEEDING +5s',3500,'bad'); }
     H.pitLim=22.2; // box service
-    const dBox=((H.s-R.H.pitTeamS+Lt+Lt/2)%Lt)-Lt/2; const inBox=Math.abs(dBox)<4.5&&H.u<2.2&&H.d>T.width/2+3&&H.d<T.width/2+15.4; if(!inBox&&Math.abs(dBox)>7) H.served=false; if(Math.abs(dBox)<22&&!H.boxHint&&!inBox&&H.pits<1+(R.mode==='race'?9:99)){ H.boxHint=true; raceMsg('עצור על הסימון בצבע הקבוצה — שירות פיט',2600); } if(Math.abs(dBox)>60) H.boxHint=false; if(inBox&&!H.servicing&&!H.served){ H.servicing=true; H.service=TIRE_SWAP+(H.wingDmg>0.05?3.5:0)+(R.rnd()*0.5); H.stopT=0; raceMsg('PIT STOP — '+COMPOUNDS[R.pitCompound].name,2500); }
+    const dBox=((H.s-R.H.pitTeamS+Lt+Lt/2)%Lt)-Lt/2; const inBox=Math.abs(dBox)<4.5&&H.u<2.2&&H.d>T.width/2+3&&H.d<T.width/2+15.4; if(!inBox&&Math.abs(dBox)>7) H.served=false; if(Math.abs(dBox)<22&&!H.boxHint&&!inBox&&!H.finished&&H.pits<1+(R.mode==='race'?9:99)){ H.boxHint=true; raceMsg('עצור על הסימון בצבע הקבוצה — שירות פיט',2600); } if(Math.abs(dBox)>60) H.boxHint=false; if(inBox&&!H.servicing&&!H.served&&!H.finished){ H.servicing=true; H.service=TIRE_SWAP+(H.wingDmg>0.05?3.5:0)+(R.rnd()*0.5); H.stopT=0; raceMsg('PIT STOP — '+COMPOUNDS[R.pitCompound].name,2500); }
     if(H.servicing){ H.service-=dt; H.hold=true; H.u=0; H.v=0; H.r=0; if(H.service<=0){ H.servicing=false; H.hold=false; H.compound=R.pitCompound; H.tyreW=[0,0,0,0]; H.tyreT=H.tyreT.map(()=>COMPOUNDS[R.pitCompound].topt-14); H.wingDmg=0; H.floorDmg=0; H.pits++; H.served=true; raceMsg('GO GO GO',1500,'good'); } }
   } else { H.inLane=false; H.pitLim=0; H.served=false; H.boxHint=false; if(H.servicing){ H.servicing=false; H.hold=false; } }
   // finish handling for human
-  if(H.finished&&R.state!=='finished'){ R.state='finished'; }
+  if(H.finished&&R.state!=='finished'){ R.state='finished'; H.parked=false; raceMsg('🏁 סיום המירוץ — חוזר למוסך',3500,'good'); }
   if(R.state==='finished'&&!R.results){ if(R.finishOrder.length>=R.cars.length||R.t>H.finTime+25){ R.results=true; } }
   R.order=rankOrder(); H.rank=R.order.indexOf(H)+1;
 }
@@ -554,6 +554,25 @@ function autoDrive(car,T,vp,skill){ // pure pursuit + speed profile follower (us
   const idx=Math.floor(s/T.ds)%T.N; let vt=vp[idx]*(skill||1);
   const err=car.u-vt; return {thr:err<-0.5?1:CLAMP(-err*0.5+0.5,0,1),brk:err>1.5?CLAMP(err*0.12-0.05,0,1):0,steer:sIn,kbd:false};
 }
+
+function garageDrive(car,T){ // cool-down lap: drive back to the team box, then park in the garage
+  const Lt=T.N*T.ds, hw=T.width/2, laneD=hw+7.6;
+  const nr=trackNearest(T,car.x,car.z,car.hint); const s=nr.s;
+  const dBox=((car.pitTeamS-s+Lt)%Lt), dIn=((T.pitSpec.in*Lt-s+Lt)%Lt);
+  const inLane=nr.d>hw+1.5&&inPitZone(T,s);
+  let tS,tD,vt;
+  if(inLane){ tS=s+Math.max(5,car.u*0.3); tD=laneD; vt=Math.min(18,2.5+dBox*0.4); }
+  else if(dIn<=30){ tS=s+Math.max(6,car.u*0.3); tD=laneD*(1-Math.max(0,dIn)/30); vt=18; }
+  else { tS=s+Math.max(10,car.u*0.3); tD=0; vt=Math.min(55,vpSlow[Math.floor(s/T.ds)%T.N]*0.85); if(dIn<140) vt=Math.min(vt,18+Math.max(0,dIn-30)*0.25); }
+  const tp=trackPos(T,tS,tD);
+  const dx=tp.x-car.x, dz=tp.z-car.z; const rx=Math.cos(car.psi), rz=Math.sin(car.psi), fx=Math.sin(car.psi), fz=-Math.cos(car.psi);
+  const lx=dx*rx+dz*rz, ly=dx*fx+dz*fz; const curv=2*lx/(lx*lx+ly*ly); const sw=Math.atan(curv*CAR.L);
+  const dmax=0.34/(1+Math.pow(Math.max(0,car.u)/42,2)); const st=CLAMP(sw/dmax,-1,1);
+  const err=car.u-vt;
+  return {thr:err<-0.5?1:CLAMP(-err*0.5+0.5,0,1),brk:err>1.5?CLAMP(err*0.12-0.05,0,1):0,steer:st,kbd:false,
+    park:inLane&&(dBox<6||dBox>Lt-8)};
+}
+
 
 const ASSET={mats:{},tex:{},manifest:null,model:null,envTex:null,bgTex:null,state:'idle',err:''};
 // ================= App: rendering =================
@@ -1642,7 +1661,9 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   inp2.shiftUp=one.up; inp2.shiftDown=one.dn; one.up=false; one.dn=false; H.boost=one.boost;
   raceFrame(dt,inp);
   if(st==='racing'||st==='flying'||R.state==='racing'||R.state==='flying'||R.state==='finished'){
-    if(R.state==='finished'){ H.pitLim=0; if(H.servicing){ H.servicing=false; H.hold=false; } if(!(inp.thr>0.05||inp.brk>0.05||Math.abs(inp.steer)>0.06)){ inp2=autoDrive(H,T,vpSlow,0.85); inp2.thr*=0.9; } }
+    if(R.state==='finished'){ H.pitLim=0; if(H.servicing){ H.servicing=false; H.hold=false; }
+      if(H.parked){ inp2={thr:0,brk:0,steer:0,kbd:false}; H.u=0; H.v=0; H.r=0; H.hold=true; }
+      else { const gd=garageDrive(H,T); if(gd.park){ H.parked=true; H.hold=true; H.u=0; H.v=0; H.r=0; inp2={thr:0,brk:0,steer:0,kbd:false}; raceMsg('במוסך הקבוצה — סיום המירוץ',3200,'good'); } else inp2=gd; } }
     if(H.servicing){ inp2={thr:0,brk:1,steer:0}; }
     acc+=dt; let n=0; const prevWall=H.wall; while(acc>=1/240&&n<8){ stepCar(H,inp2,1/240,T); acc-=1/240; n++; } if(acc>1/60) acc=0;
     if(H.wall&&!prevWall){ thump(Math.min(1,H.impact/18)); for(let k=0;k<16;k++) emit(partSpark,H.x,ey+0.25,H.z,(Math.random()-0.5)*12,Math.random()*5,(Math.random()-0.5)*12,0.6,1,0.75,0.25); if(H.impact>5) raceMsg('IMPACT',1200,'bad'); }
