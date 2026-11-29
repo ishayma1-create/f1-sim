@@ -1624,6 +1624,7 @@ function mpPrompt(){ const el=$('mpstart'); if(!el) return; el.style.display='fl
 function mpBegin(useTilt){
   if(MP.begun) return; MP.begun=true;
   const el=$('mpstart'); if(el) el.style.display='none';
+  const ld=$('loading'); if(ld) ld.style.display='flex';
   CFG.touch=true; CFG.tilt=!!useTilt;
   try{ audioInit(); if(AUD.ctx&&AUD.ctx.state==='suspended') AUD.ctx.resume(); }catch(e){}
   if(CFG.tilt){ try{ tiltEnable(true); }catch(e){} }
