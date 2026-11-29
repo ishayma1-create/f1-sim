@@ -397,8 +397,10 @@ function raceMsg(txt,ms,kind){ RACE.msgs.push({t:RACE.t,txt:txt,ms:ms||3000,kind
 
 function raceSetup(cfg){
   const R=RACE; R.cfg=cfg; R.rnd=mulberry((Date.now()&0xffff)+7);
+  if(cfg.mode==='quali'&&(!QU||!QU.round||QU.done)) QU={round:1,res:{},ai:Array.from({length:19},(_,k)=>k),nextKs:[],pos:0,adv:false,done:false};
+  if(cfg.mode==='quali') R.qRound=QU.round;
   const T=buildTrack(cfg.track,1); T.wearScale=cfg.wearScale||1; R.T=T; R.mode=cfg.mode; R.t=0; R.msgs=[]; R.finishOrder=[]; R.results=null; R.bestLap=null; R.ghostBest=null; R.ghostRec=[]; R.bestBins=null; R.curBins=null; R.penalty=0; R.reaction=null; R.sec=undefined; R.secStart=0; R.ghostAcc=0; R.early=false; R.goTime=0; R.holdT=0; R.lightT=0; R.delta=null; R.lastLap=null; R.bestSector=[1e9,1e9,1e9]; R.sectorT=[0,0,0];
-  const Lt=T.N*T.ds; R.Lt=Lt; R.totalLaps=cfg.mode==='race'?cfg.laps:999; R.taLaps=cfg.laps||3; R.pitCompound=cfg.pitCompound||'medium';
+  const Lt=T.N*T.ds; R.Lt=Lt; R.totalLaps=cfg.mode==='race'?cfg.laps:999; R.taLaps=cfg.mode==='quali'?Math.min(cfg.laps||3,3):(cfg.laps||3); R.pitCompound=cfg.pitCompound||'medium';
   // human car
   T.fuelMul=1.15; const H=newCar(T,{compound:cfg.compound,fuel:Math.min(100,Math.round(14+R.totalLaps*2.0*(Lt/5600))),mode:cfg.mode});
   H.assistABS=cfg.abs!==false; H.assistTC=cfg.tc!==false; H.assistSteer=cfg.steerAssist!==false; H.auto=cfg.auto!==false;
@@ -410,8 +412,9 @@ function raceSetup(cfg){
   const order=[]; for(let i=0;i<20;i++) order.push(i); // grid slots 0..19
   const hslot=CLAMP((cfg.gridPos||10)-1,0,19);
   let aiSlots=order.filter(x=>x!==hslot);
+  const gord=(cfg.mode==='race'&&GRID_ORDER&&GRID_ORDER.length===19)?GRID_ORDER:null;
   for(let k=0;k<nAI;k++){
-    const slot=aiSlots[k], teamI=Math.floor(k/2)%10, skill=1-k*0.0035+(R.rnd()-0.5)*0.014;
+    const slot=aiSlots[gord?Math.max(0,gord.indexOf(k)):k], teamI=Math.floor(k/2)%10, skill=1-k*0.0035+(R.rnd()-0.5)*0.014;
     const pw=0.98+0.02*skill; const A={ isH:false,id:k+1,name:DRIVERS[k%DRIVERS.length],code:DRIVERS[k%DRIVERS.length],team:teamI,slot:slot, mu:muBase*skill, pw:pw,
       s:0,d:0,v:0,prog:0,lapsDone:0,finished:false,compound:(k<8?'soft':(k<15?'medium':'hard')),tyreW:0,tyreAge:0,pits:0,pitState:0,pitLap:R.totalLaps>=10?Math.floor(R.totalLaps*(0.35+R.rnd()*0.25)):-1,
       react:0.25+R.rnd()*0.35,ovSide:0,ovT:0,lineK:0.55+R.rnd()*0.35,stopT:0,lapStart:0,bestLap:null,lastLap:null,x:0,z:0,psi:0,steer:0,drsOpen:false,drsArmed:false,rpm:6000,gear:1,brk:0,drsT:0 };
@@ -421,7 +424,7 @@ function raceSetup(cfg){
   // grid placement
   const place=(c,slot)=>{ const s=((Lt-14-slot*8.2)%Lt+Lt)%Lt, d=(slot%2?1:-1)*3.0; c.s=s; c.d=d; c.lapsDone=0; c.prog=s-Lt; const p=trackPos(T,s,d); c.x=p.x;c.z=p.z;c.psi=p.psi; };
   if(cfg.mode==='race'){ place(H,hslot); H.s=((Lt-14-hslot*8.2)%Lt+Lt)%Lt; R.ais.forEach(a=>place(a,a.slot)); R.state='grid'; R.t0=0; R.lights=0; R.gridT=3.5; }
-  else { const s=Lt-90; const p=trackPos(T,s,0); H.s=s; H.d=0; H.x=p.x; H.z=p.z; H.psi=p.psi; H.u=0; H.gear=1; H.prog=s-Lt; R.state='flying'; R.gridT=0; H.started=true; H.lapStart=0; raceMsg(cfg.mode==='ta'?'TIME ATTACK — חצו את קו הזינוק להתחלת מדידה':(cfg.mode==='quali'?'מקצה דירוג — ההקפה הטובה קובעת את מקום הזינוק':'FREE PRACTICE'),4000); }
+  else { const s=Lt-90; const p=trackPos(T,s,0); H.s=s; H.d=0; H.x=p.x; H.z=p.z; H.psi=p.psi; H.u=0; H.gear=1; H.prog=s-Lt; R.state='flying'; R.gridT=0; H.started=true; H.lapStart=0; raceMsg(cfg.mode==='ta'?'TIME ATTACK — חצו את קו הזינוק להתחלת מדידה':(cfg.mode==='quali'?('Q'+QU.round+' — '+(QU.round===1?'20 נהגים':QU.round===2?'15 הנהגים המהירים':'10 הנהגים המהירים')+' · ההקפה הטובה קובעת את מקום הזינוק'):'FREE PRACTICE'),4000); }
   if(cfg.mode==='race'){ H.x=trackPos(T,H.s,H.d).x; const p=trackPos(T,H.s,H.d); H.x=p.x; H.z=p.z; H.psi=p.psi; }
   H.hint=undefined; const nr=trackNearest(T,H.x,H.z); H.hint=nr.i; H.s=nr.s; H.sPrev=H.s;
   R.H.pitTeamS=pitBoxS(T,H.team%10); R.H.parked=false;
@@ -443,7 +446,7 @@ function lapCompleted(c,t){ // c crossed the finish line
   const R=RACE, T=R.T;
   if(R.mode==='race'&&!c.crossedStart){ c.crossedStart=true; c.lapStart=t; if(c.isH){ c.timing=true; R.curBins=new Float32Array(Math.ceil(T.N*T.ds/10)+2); R.ghostRec=[]; R.lapT0=t; } return; }
   c.lapsDone++; const lt=t-c.lapStart; c.lapStart=t; c.lastLap=lt;
-  if(c.isH&&(R.mode==='ta'||R.mode==='quali')&&c.timing&&!c.finished){ c.taLaps=(c.taLaps||0)+1; if(c.taLaps>=R.taLaps){ c.finished=true; c.finTime=t+(c.penTime||0); R.finishOrder.push(c); raceMsg(R.mode==='quali'?'🏁 סיום מקצה הדירוג':'🏁 סיום המקצה — חוזר למוסך',4500,'good'); } }
+  if(c.isH&&(R.mode==='ta'||R.mode==='quali')&&c.timing&&!c.finished){ c.taLaps=(c.taLaps||0)+1; if(c.taLaps>=R.taLaps){ c.finished=true; c.finTime=t+(c.penTime||0); R.finishOrder.push(c); raceMsg(R.mode==='quali'?('🏁 סיום Q'+(R.qRound||1)):'🏁 סיום המקצה — חוזר למוסך',4500,'good'); } }
   if(c.isH){
     if(R.mode==='race'&&c.lapsDone===1){ /* standing-start lap */ }
     const valid=!(R.mode!=='race'&&c.lapsDone<1);
@@ -1306,7 +1309,7 @@ function updateHUD(dt){
   const cp=COMPOUNDS[H.compound]; for(let i=0;i<4;i++){ const el=$('ty'+i), tt=H.tyreT[i]; const h=CLAMP((tt-cp.topt)/28,-1.5,1.5); let c; if(h<-0.2) c='hsl(210,80%,'+(48-h*8)+'%)'; else if(h>0.25) c='hsl('+(Math.max(0,50-h*55))+',90%,50%)'; else c='hsl(130,70%,42%)'; el.style.background=c; el.querySelector('b').textContent=Math.round(tt); el.querySelector('u').style.height=(100*(1-H.tyreW[i]))+'%'; }
   $('cmpl').style.background=cp.col; $('cmpl').textContent=cp.name[0]; 
   // lap info
-  const lapTxt=R.mode==='race'?('LAP '+Math.min(H.lapsDone+1,R.totalLaps)+'/'+R.totalLaps):(R.mode==='ta'?('TIME ATTACK '+(H.taLaps||0)+'/'+R.taLaps):R.mode==='quali'?('מקצה דירוג '+(H.taLaps||0)+'/'+R.taLaps):'FREE PRACTICE'); $('lapinfo').textContent=lapTxt+(R.mode==='race'?'   '+ordSuffix(H.rank)+'/'+R.cars.length:'');
+  const lapTxt=R.mode==='race'?('LAP '+Math.min(H.lapsDone+1,R.totalLaps)+'/'+R.totalLaps):(R.mode==='ta'?('TIME ATTACK '+(H.taLaps||0)+'/'+R.taLaps):R.mode==='quali'?('Q'+(R.qRound||1)+' '+(H.taLaps||0)+'/'+R.taLaps):'FREE PRACTICE'); $('lapinfo').textContent=lapTxt+(R.mode==='race'?'   '+ordSuffix(H.rank)+'/'+R.cars.length:'');
   const lt=(R.state==='racing'||R.state==='flying')&&H.timing?R.t-H.lapStart:0; $('tCur').textContent=fmtT(lt); $('tLast').textContent=fmtT(R.lastLap); $('tBest').textContent=fmtT(H.bestLap);
   const dl=R.delta, de=$('delta'); if(dl==null){ de.textContent='Δ --'; de.className=''; } else { de.textContent='Δ '+(dl>0?'+':'')+dl.toFixed(3); de.className=dl<0?'g':'r'; }
   const sec=$('sectors'); let sh=''; for(let i=0;i<3;i++){ const v=R.sectorT[i]; sh+='<span class="'+(v&&v<=R.bestSector[i]+0.0005?'p':'')+'">S'+(i+1)+' '+(v?v.toFixed(2):'--')+'</span>'; } sec.innerHTML=sh;
@@ -1587,6 +1590,7 @@ function saveCfg(){ try{ localStorage.setItem('f1cfg',JSON.stringify(CFG)); }cat
 function getBest(tr){ try{ return JSON.parse(localStorage.getItem('f1best')||'{}')[tr]||null; }catch(e){ return null; } }
 function setBest(tr,t){ try{ const o=JSON.parse(localStorage.getItem('f1best')||'{}'); if(!o[tr]||t<o[tr]){ o[tr]=t; localStorage.setItem('f1best',JSON.stringify(o)); } }catch(e){} }
 const TRACK_KEYS=['monza','silverstone','spa','monaco'];
+let QU=null, GRID_ORDER=null;
 const MODES=[['race','מרוץ'],['quali','מקצה דירוג'],['ta','סיבוב מדידה (עם רוח)'],['free','אימון חופשי']];
 const DIFFS=[['easy','קל'],['medium','בינוני'],['hard','קשה'],['pro','מקצוען']];
 function buildMenu(){
@@ -1615,7 +1619,7 @@ function buildMenu(){
   // mini track previews (lazy so the menu appears instantly)
   setTimeout(()=>{ TRACK_KEYS.forEach((k,ix)=>setTimeout(()=>{ try{ const T=buildTrack(k,1); const c=$('mc_'+k); if(!c) return; const x=c.getContext('2d'); let a=1e9,b=-1e9,cc=1e9,d=-1e9; for(let i=0;i<T.N;i++){ a=Math.min(a,T.x[i]); b=Math.max(b,T.x[i]); cc=Math.min(cc,T.z[i]); d=Math.max(d,T.z[i]); } const sc=Math.min(270/(b-a),120/(d-cc)); const ox=150-(a+b)/2*sc, oz=75-(cc+d)/2*sc; x.lineJoin='round'; x.beginPath(); for(let i=0;i<T.N;i+=2){ const px=T.x[i]*sc+ox, pz=T.z[i]*sc+oz; i?x.lineTo(px,pz):x.moveTo(px,pz); } x.closePath(); x.strokeStyle='#000'; x.lineWidth=7; x.stroke(); x.strokeStyle='#e8ebf0'; x.lineWidth=4; x.stroke(); const p0=trackPos(T,0,0); x.fillStyle='#e10600'; x.beginPath(); x.arc(p0.x*sc+ox,p0.z*sc+oz,5,0,6.3); x.fill(); }catch(e){} },ix*60)); },60);
 }
-function showMenu(){ running=false; paused=false; $('hud').style.display='none'; $('pause').style.display='none'; $('results').style.display='none'; $('touch').style.display='none'; $('menu').style.display='flex'; if(AUD.ctx) AUD.ctx.suspend(); buildMenu(); }
+function showMenu(){ running=false; paused=false; QU=null; GRID_ORDER=null; $('hud').style.display='none'; $('pause').style.display='none'; $('results').style.display='none'; $('touch').style.display='none'; $('menu').style.display='flex'; if(AUD.ctx) AUD.ctx.suspend(); buildMenu(); }
 function startRace(){
   if(!MP.on) saveCfg(); if(CFG.tilt){ tiltEnable(); } $('menu').style.display='none'; $('loading').style.display='flex'; $('results').style.display='none';
   const qm={low:{pr:1,trees:0,stands:0,shadow:0},med:{pr:Math.min(window.devicePixelRatio||1,1.5),trees:1,stands:1,shadow:1024},high:{pr:Math.min(window.devicePixelRatio||1,innerWidth<820?1.5:2),trees:1,stands:1,shadow:2048}}[CFG.quality]||{pr:1,trees:1,stands:1}; Object.assign(Q,qm); POST.on=(CFG.quality==='high'&&Q.shadow>0);
@@ -1640,21 +1644,48 @@ function buildTouch(){ const t=$('touch'); t.innerHTML=''; document.body.classLi
 function showResults(){ const R=RACE,H=R.H; const o=R.order; let h='<div class="pbox"><h2>🏁 תוצאות — '+R.T.name+'</h2><div style="color:#9aa;margin-bottom:6px">מקומך: <b style="color:#fff">P'+H.rank+'</b> · שיא הקפה: '+fmtT(H.bestLap)+(H.penTime?' · פנדלטי: +'+H.penTime+'s':'')+'</div><table id="rtab">'; const lead=o[0];
   o.slice(0,20).forEach((c,i)=>{ const tm=c.finished?(i===0?fmtT(c.finTime):'+'+(c.finTime-lead.finTime).toFixed(3)):(c.prog<lead.prog-R.Lt*0.9?'+'+Math.round((lead.prog-c.prog)/R.Lt)+'L':'DNF'); h+='<tr class="'+(c.isH?'me':'')+'"><td>'+(i+1)+'</td><td>'+(c.isH?'YOU':c.code)+'</td><td>'+TEAMS[c.team%10].n+'</td><td>'+tm+'</td></tr>'; });
   h+='</table><button class="pri" onclick="F1.restart()">מרוץ חוזר</button><button onclick="F1.menu()">חזרה לתפריט</button></div>'; $('results').innerHTML=h; $('results').style.display='flex'; }
-function qualiClassify(){
+function qualiRun(round,aiOnly){
   const R=RACE,H=R.H; const saved=getBest(R.cfg.track)||0; const ref=saved>0?saved:(H.bestLap||90);
   const base={easy:0.010,medium:-0.002,hard:-0.009,pro:-0.018}[R.cfg.difficulty||'medium'];
-  const rows=[{code:'YOU',team:H.team%10,time:H.bestLap||ref,isH:true}];
-  for(let k=0;k<19;k++){ const t=ref*(1+base+k*0.0016+(R.rnd()-0.5)*0.0008); rows.push({code:DRIVERS[k%DRIVERS.length],team:Math.floor(k/2)%10,time:t,isH:false}); }
-  rows.sort((a,b)=>a.time-b.time); return rows;
+  const evo=[1,0.9965,0.993][round-1]||1;
+  const ks=round===1?QU.ai:QU.nextKs;
+  const rows=ks.map(k=>({k:k,code:DRIVERS[k%DRIVERS.length],team:Math.floor(k/2)%10,time:ref*(1+base+k*0.0016+(R.rnd()-0.5)*0.0016)*evo,isH:false}));
+  if(!aiOnly) rows.push({k:-1,code:'YOU',team:H.team%10,time:H.bestLap||ref,isH:true});
+  rows.sort((a,b)=>a.time-b.time);
+  QU.res[round]=rows;
+  QU.nextKs=rows.slice(0,round===1?15:10).filter(r=>r.k>=0).map(r=>r.k);
+  return rows;
 }
-function showQuali(){
-  const R=RACE,H=R.H; const rows=qualiClassify(); const pos=rows.findIndex(r=>r.isH)+1;
-  let h='<div class="pbox"><h2>⏱️ מקצה דירוג — '+R.T.name+'</h2><div style="color:#9aa;margin-bottom:6px">ההקפה הטובה שלך: <b style="color:#fff">'+fmtT(H.bestLap)+'</b> · מקום בזינוק: <b style="color:#fff">P'+pos+'</b></div><table id="rtab">';
-  rows.forEach((r,i)=>{ h+='<tr class="'+(r.isH?'me':'')+'"><td>'+(i+1)+'</td><td>'+r.code+'</td><td>'+TEAMS[r.team%10].n+'</td><td>'+fmtT(r.time)+'</td></tr>'; });
+function qualiFinish(){
+  if(QU.done) return;
+  const rows=qualiRun(QU.round,false);
+  QU.pos=rows.findIndex(r=>r.isH)+1;
+  QU.adv=QU.round<3&&QU.pos<=(QU.round===1?15:10);
+  if(!QU.adv){ for(let r=QU.round+1;r<=3;r++) qualiRun(r,true); }
+  QU.done=true;
+}
+function qualiGrid(){
+  const g=[]; const add=(round,from,to)=>{ const rows=QU.res[round]; if(!rows) return; for(let i=from;i<to&&i<rows.length;i++) g.push(Object.assign({},rows[i],{q:round})); };
+  add(3,0,10); add(2,10,15); add(1,15,20); return g;
+}
+function showQualiGrid(){
+  const R=RACE,H=R.H; const g=qualiGrid(); const pos=QU.pos;
+  let h='<div class="pbox"><h2>🏁 דירוג הזינוק — '+R.T.name+'</h2><div style="color:#9aa;margin-bottom:6px">ההקפה הטובה שלך: <b style="color:#fff">'+fmtT(H.bestLap)+'</b> · מקום בזינוק: <b style="color:#fff">P'+pos+'</b></div><table id="rtab">';
+  g.forEach((r,i)=>{ h+='<tr class="'+(r.isH?'me':'')+'"><td>'+(i+1)+'</td><td>'+r.code+'</td><td>'+TEAMS[r.team%10].n+'</td><td>'+fmtT(r.time)+'</td><td style="color:#9aa">Q'+r.q+'</td></tr>'; });
   h+='</table><button class="pri" onclick="F1.raceFromQuali('+pos+')">למירוץ — זינוק מ-P'+pos+'</button><button onclick="F1.menu()">חזרה לתפריט</button></div>';
   $('results').innerHTML=h; $('results').style.display='flex';
 }
-window.F1={ resume:()=>togglePause(), raceFromQuali:(pos)=>{ CFG.mode='race'; CFG.gridPos=pos; $('results').style.display='none'; paused=false; startRace(); }, restart:()=>{ $('pause').style.display='none'; $('results').style.display='none'; paused=false; startRace(); }, menu:()=>showMenu(), cam:()=>{ cycleCam(); } };
+function showQuali(){
+  const R=RACE,H=R.H; qualiFinish();
+  if(!QU.adv){ showQualiGrid(); return; }
+  const round=QU.round, rows=QU.res[round], cut=round===1?15:10;
+  let h='<div class="pbox"><h2>⏱️ Q'+round+' — העפלה ל-Q'+(round+1)+' · '+R.T.name+'</h2>';
+  h+='<div style="color:#9aa;margin-bottom:6px">ההקפה הטובה שלך: <b style="color:#fff">'+fmtT(H.bestLap)+'</b> · מקום: <b style="color:#fff">P'+QU.pos+'</b></div><table id="rtab">';
+  rows.forEach((r,i)=>{ h+='<tr class="'+(r.isH?'me':'')+'"'+(i>=cut?' style="opacity:.4"':'')+'><td>'+(i+1)+'</td><td>'+r.code+'</td><td>'+TEAMS[r.team%10].n+'</td><td>'+fmtT(r.time)+'</td></tr>'; });
+  h+='</table><button class="pri" onclick="F1.nextQuali()">המשך ל-Q'+(round+1)+'</button><button onclick="F1.menu()">חזרה לתפריט</button></div>';
+  $('results').innerHTML=h; $('results').style.display='flex';
+}
+window.F1={ resume:()=>togglePause(), raceFromQuali:(pos)=>{ GRID_ORDER=qualiGrid().filter(r=>!r.isH).map(r=>r.k); CFG.mode='race'; CFG.gridPos=pos; $('results').style.display='none'; paused=false; startRace(); }, nextQuali:()=>{ QU.round++; QU.done=false; $('results').style.display='none'; paused=false; startRace(); }, restart:()=>{ $('pause').style.display='none'; $('results').style.display='none'; paused=false; startRace(); }, menu:()=>showMenu(), cam:()=>{ cycleCam(); } };
 
 // ---------- contacts ----------
 let lastHit=0, stuckT=0;
