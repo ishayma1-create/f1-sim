@@ -1060,19 +1060,20 @@ function tiltCalib(){ tilt.r0=tilt.roll; tilt.p0=tilt.pitch; raceMsg('כויל �
 function tiltInput(inp){ if(!tilt.got||performance.now()-tilt.t>1500) return; const sg=CFG.tiltInvS?-1:1, pg=CFG.tiltInvP?-1:1; let r=(tilt.roll-tilt.r0)*sg; const dz=3; r=Math.abs(r)<dz?0:Math.sign(r)*(Math.abs(r)-dz); inp.steer=CLAMP(r/30,-1,1); inp.kbd=false;
   const p=(tilt.pitch-tilt.p0)*pg; if(p>6){ inp.thr=Math.max(inp.thr,CLAMP((p-6)/16,0,1)); inp.thrKbd=false; } else if(p<-6){ inp.brk=Math.max(inp.brk,CLAMP((-p-6)/14,0,1)); } }
 // ---------- Audio ----------
+const MOBILE=/Android|iPhone|iPad|iPod|Mobile|Silk/i.test(navigator.userAgent)||((navigator.maxTouchPoints||0)>1&&!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches));
 const AUD={ctx:null}; window.__AUD=AUD;
 function audioInit(){ if(AUD.ctx) return; try{
-  let C; try{ C=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'}); }catch(_){ C=new (window.AudioContext||window.webkitAudioContext)(); }
+  let C; try{ C=new (window.AudioContext||window.webkitAudioContext)({latencyHint:MOBILE?'playback':'interactive'}); }catch(_){ C=new (window.AudioContext||window.webkitAudioContext)(); }
   AUD.ctx=C;
   const bus=C.createGain(); bus.gain.value=1.0;
   const comp=C.createDynamicsCompressor(); comp.threshold.value=-22; comp.knee.value=8; comp.ratio.value=2.2; comp.attack.value=0.01; comp.release.value=0.3;
-  const clip=C.createWaveShaper(); { const n=2048, c=new Float32Array(n); for(let i=0;i<n;i++){ const x=i/(n-1)*2-1; c[i]=Math.tanh(x*1.3)/Math.tanh(1.3); } clip.curve=c; clip.oversample='2x'; }
+  const clip=C.createWaveShaper(); { const n=2048, c=new Float32Array(n); for(let i=0;i<n;i++){ const x=i/(n-1)*2-1; c[i]=Math.tanh(x*1.3)/Math.tanh(1.3); } clip.curve=c; clip.oversample=MOBILE?'none':'2x'; }
   const mg=C.createGain(); mg.gain.value=1.0;
   const lsh=C.createBiquadFilter(); lsh.type='lowshelf'; lsh.frequency.value=115; lsh.gain.value=13;
   const midc=C.createBiquadFilter(); midc.type='peaking'; midc.frequency.value=95; midc.Q.value=0.7; midc.gain.value=5;
   bus.connect(comp); comp.connect(clip); clip.connect(lsh); lsh.connect(midc); midc.connect(mg); mg.connect(C.destination);
   AUD.bus=bus; AUD.master=mg;
-  const shaper=(d)=>{ const w=C.createWaveShaper(); const n=1024, c=new Float32Array(n); for(let i=0;i<n;i++){ const x=i/(n-1)*2-1; c[i]=Math.tanh(x*d); } w.curve=c; w.oversample='2x'; return w; };
+  const shaper=(d)=>{ const w=C.createWaveShaper(); const n=1024, c=new Float32Array(n); for(let i=0;i<n;i++){ const x=i/(n-1)*2-1; c[i]=Math.tanh(x*d); } w.curve=c; w.oversample=MOBILE?'none':'2x'; return w; };
   const pink=(sec)=>{ const b=C.createBuffer(1,Math.floor(C.sampleRate*sec),C.sampleRate), d=b.getChannelData(0); let l=0; for(let i=0;i<d.length;i++){ const w=Math.random()*2-1; l=(l+0.02*w)/1.02; d[i]=l*3.1; } return b; };
   AUD.nb=pink(2);
   const ns=(freq,q,type,gain)=>{ const s=C.createBufferSource(); s.buffer=AUD.nb; s.loop=true; const f=C.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q; const g=C.createGain(); g.gain.value=gain||0; s.connect(f); f.connect(g); g.connect(bus); s.start(); return {f:f,g:g,s:s}; };
@@ -1087,9 +1088,9 @@ function audioInit(){ if(AUD.ctx) return; try{
   const eo=(type,gain)=>{ const o=C.createOscillator(); o.type=type; const g=C.createGain(); g.gain.value=gain; o.connect(g); g.connect(sat); o.start(); return {o:o,g:g}; };
   const bright=eo('sawtooth',0), dark=eo('sawtooth',0), grit=eo('square',0), sub=eo('triangle',0);
   AUD.eBright=bright; AUD.eDark=dark; AUD.eGrit=grit; AUD.eSub=sub;
-  try{ const N=48, br=new Float32Array(N), dk=new Float32Array(N); for(let k=1;k<N;k++){ br[k]=Math.pow(1/k,0.68)*(k%2?1:0.6); dk[k]=Math.pow(1/k,1.42)*(k%3===0?1.2:1); } bright.o.setPeriodicWave(C.createPeriodicWave(br,new Float32Array(N))); dark.o.setPeriodicWave(C.createPeriodicWave(dk,new Float32Array(N))); }catch(e){}
+  try{ const N=MOBILE?14:48, br=new Float32Array(N), dk=new Float32Array(N); for(let k=1;k<N;k++){ br[k]=Math.pow(1/k,0.68)*(k%2?1:0.6); dk[k]=Math.pow(1/k,1.42)*(k%3===0?1.2:1); } bright.o.setPeriodicWave(C.createPeriodicWave(br,new Float32Array(N))); dark.o.setPeriodicWave(C.createPeriodicWave(dk,new Float32Array(N))); }catch(e){}
   const pulse=C.createOscillator(); const pg=C.createGain(); pg.gain.value=0.2; pulse.connect(pg); pg.connect(comb.gain); pulse.start();
-  try{ const N=24, re=new Float32Array(N), im=new Float32Array(N); for(let k=1;k<N;k++){ im[k]=Math.pow(1/k,0.55)*(k%2?1:-0.5); } pulse.setPeriodicWave(C.createPeriodicWave(re,im)); }catch(e){ pulse.type='sine'; }
+  try{ const N=MOBILE?10:24, re=new Float32Array(N), im=new Float32Array(N); for(let k=1;k<N;k++){ im[k]=Math.pow(1/k,0.55)*(k%2?1:-0.5); } pulse.setPeriodicWave(C.createPeriodicWave(re,im)); }catch(e){ pulse.type='sine'; }
   AUD.pulse=pulse; AUD.pulseG=pg; AUD.comb=comb;
   const fm=(freq,q,g)=>{ const b=C.createBiquadFilter(); b.type='bandpass'; b.frequency.value=freq; b.Q.value=q; const gg=C.createGain(); gg.gain.value=g; sat.connect(b); b.connect(gg); gg.connect(eng); return b; };
   AUD.fm1=fm(880,4.5,0.5); AUD.fm2=fm(1950,6,0.24); AUD.fm3=fm(430,3,0.32);
@@ -1100,15 +1101,15 @@ function audioInit(){ if(AUD.ctx) return; try{
   AUD.wind=ns(420,0.5,'lowpass',0); AUD.rumble=ns(110,1.4,'lowpass',0);
   AUD.brake=ns(5200,1.6,'bandpass',0); AUD.crowd=ns(700,0.4,'bandpass',0.018);
   const dwh=C.createOscillator(); dwh.type='sine'; const dwhg=C.createGain(); dwhg.gain.value=0; dwh.connect(dwhg); dwhg.connect(bus); dwh.start(); AUD.drive=dwh; AUD.driveG=dwhg;
-  try{ const len=Math.floor(C.sampleRate*0.8), ir=C.createBuffer(2,len,C.sampleRate); for(let ch=0;ch<2;ch++){ const d=ir.getChannelData(ch); for(let i=0;i<len;i++){ const tt=i/len; d[i]=(Math.random()*2-1)*Math.pow(1-tt,3.4)*(i<C.sampleRate*0.012?i/(C.sampleRate*0.012):1); } } const conv=C.createConvolver(); conv.buffer=ir; const wet=C.createGain(); wet.gain.value=0.16; bus.connect(conv); conv.connect(wet); wet.connect(mg); AUD.wet=wet; }catch(e){}
+  if(!MOBILE) try{ const len=Math.floor(C.sampleRate*0.8), ir=C.createBuffer(2,len,C.sampleRate); for(let ch=0;ch<2;ch++){ const d=ir.getChannelData(ch); for(let i=0;i<len;i++){ const tt=i/len; d[i]=(Math.random()*2-1)*Math.pow(1-tt,3.4)*(i<C.sampleRate*0.012?i/(C.sampleRate*0.012):1); } } const conv=C.createConvolver(); conv.buffer=ir; const wet=C.createGain(); wet.gain.value=0.16; bus.connect(conv); conv.connect(wet); wet.connect(mg); AUD.wet=wet; }catch(e){}
   const ro=C.createOscillator(); ro.type='sawtooth'; const rf=C.createBiquadFilter(); rf.type='lowpass'; rf.frequency.value=1300; rf.Q.value=0.9; const rg=C.createGain(); rg.gain.value=0; ro.connect(rf); rf.connect(rg); let pn=null; try{ pn=C.createStereoPanner(); rg.connect(pn); pn.connect(bus); }catch(e){ rg.connect(bus); } ro.start(); AUD.ro=ro; AUD.rg=rg; AUD.rf=rf; AUD.pan=pn;
   AUD.rn=ns(1400,1.2,'bandpass',0);
  }catch(e){ AUD.ctx=null; } }
 function beep(f,d,v){ if(!AUD.ctx) return; const C=AUD.ctx, o=C.createOscillator(), g=C.createGain(); o.type='square'; o.frequency.value=f; g.gain.value=v||0.08; o.connect(g); g.connect(AUD.master); o.start(); g.gain.setTargetAtTime(0,C.currentTime+d,0.02); o.stop(C.currentTime+d+0.15); }
 function thump(v){ if(!AUD.ctx) return; const C=AUD.ctx, s=C.createBufferSource(); s.buffer=AUD.nb; const f=C.createBiquadFilter(); f.type='lowpass'; f.frequency.value=380; const g=C.createGain(); g.gain.value=Math.min(1,v); s.connect(f); f.connect(g); g.connect(AUD.master); s.start(); g.gain.setTargetAtTime(0,C.currentTime+0.05,0.12); s.stop(C.currentTime+0.7); }
 function crackle(v){ if(!AUD.ctx) return; const C=AUD.ctx, s=C.createBufferSource(); s.buffer=AUD.nb; s.playbackRate.value=0.7+Math.random()*0.8; const f=C.createBiquadFilter(); f.type='bandpass'; f.frequency.value=700+Math.random()*1500; f.Q.value=1.2; const g=C.createGain(); g.gain.value=v; s.connect(f); f.connect(g); g.connect(AUD.master); s.start(0,Math.random()); g.gain.setTargetAtTime(0,C.currentTime+0.012,0.02); s.stop(C.currentTime+0.12); }
-function audioUpdate(H,rival,dt,cam){ if(!AUD.ctx) return; AUD.acc=(AUD.acc||0)+dt; if(AUD.acc<0.033) return; AUD.acc=0; const cock=cam===2;
-  if(AUD.lastThr>0.6&&H.thr<0.2&&H.rpm>8500&&H.u>20){ const n=2+Math.floor(Math.random()*4); for(let k=0;k<n;k++) setTimeout(()=>crackle(0.22+Math.random()*0.2),k*55+Math.random()*40); }
+function audioUpdate(H,rival,dt,cam){ if(!AUD.ctx) return; AUD.acc=(AUD.acc||0)+dt; if(AUD.acc<(MOBILE?0.05:0.033)) return; AUD.acc=0; const cock=cam===2;
+  if(AUD.lastThr>0.6&&H.thr<0.2&&H.rpm>8500&&H.u>20){ const n=MOBILE?1:2+Math.floor(Math.random()*4); for(let k=0;k<n;k++){ if(MOBILE) crackle(0.26+Math.random()*0.14); else setTimeout(()=>crackle(0.22+Math.random()*0.2),k*55+Math.random()*40); } }
   if(AUD.lastGear&&H.gear!==AUD.lastGear&&H.u>8) crackle(0.28);
   AUD.lastThr=H.thr; AUD.lastGear=H.gear;
   const C=AUD.ctx, t=C.currentTime;
@@ -1154,6 +1155,9 @@ function audioUpdate(H,rival,dt,cam){ if(!AUD.ctx) return; AUD.acc=(AUD.acc||0)+
     if(AUD.pan) AUD.pan.pan.setTargetAtTime(Math.max(-1,Math.min(1,(rival.px||0)/40)),t,0.1); }
   else { AUD.rg.gain.setTargetAtTime(0,t,0.1); AUD.rn.g.gain.setTargetAtTime(0,t,0.1); }
 }
+function audioWake(){ const C=AUD.ctx; if(!C) return; if(C.state==='suspended'&&!paused){ C.resume().catch(()=>{}); } }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) audioWake(); });
+['touchstart','touchend','pointerdown','click'].forEach(ev=>document.addEventListener(ev,audioWake,{passive:true}));
 
 // ---------- cockpit instruments (child of camera) ----------
 let cockpit=null, wheelCanvas=null, wheelCtx=null, wheelTex=null, ledMeshes=[];
