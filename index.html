@@ -727,6 +727,43 @@ function concreteTex(){ const S=512,c=mkCanvas(S,S),x=c.getContext('2d'); x.fill
   for(let i=0;i<22000;i++){ const v=96+Math.random()*46|0; x.fillStyle='rgba('+v+','+v+','+(v+3)+','+(0.25+Math.random()*0.4)+')'; x.fillRect(Math.random()*S,Math.random()*S,1+Math.random()*2,1+Math.random()*2); }
   for(let i=0;i<70;i++){ const r=16+Math.random()*60,cx=Math.random()*S,cy=Math.random()*S,v=(Math.random()-0.5)*26; const g=x.createRadialGradient(cx,cy,1,cx,cy,r); g.addColorStop(0,'rgba('+(110+v|0)+','+(112+v|0)+','+(116+v|0)+',0.4)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(cx-r,cy-r,r*2,r*2); }
   x.strokeStyle='rgba(40,42,46,0.35)'; x.lineWidth=1.5; x.strokeRect(0,0,S,S); return mkTex(c,2,2); }
+function kerbTex(){ const S=256,c=mkCanvas(S,S),x=c.getContext('2d');
+  x.fillStyle='#e6e6e6'; x.fillRect(0,0,S,S);
+  for(let i=0;i<26000;i++){ const v=196+Math.random()*58|0; x.fillStyle='rgba('+v+','+v+','+v+','+(0.14+Math.random()*0.5)+')'; x.fillRect(Math.random()*S,Math.random()*S,1+Math.random()*2,1+Math.random()*2); }
+  for(let i=0;i<1100;i++){ const v=110+Math.random()*74|0,sz=0.6+Math.random()*2.4; x.fillStyle='rgba('+v+','+v+','+v+','+(0.18+Math.random()*0.5)+')'; x.fillRect(Math.random()*S,Math.random()*S,sz,sz*(0.5+Math.random())); }
+  x.strokeStyle='rgba(120,120,120,0.30)'; x.lineWidth=1;
+  for(let i=0;i<26;i++){ let xx=Math.random()*S,yy=Math.random()*S; x.beginPath(); x.moveTo(xx,yy); for(let k=0;k<6;k++){ xx+=(Math.random()-0.5)*40; yy+=Math.random()*32; x.lineTo(xx,yy); } x.stroke(); }
+  const g=x.createLinearGradient(0,0,0,S); g.addColorStop(0,'rgba(48,48,50,0.34)'); g.addColorStop(0.16,'rgba(48,48,50,0)'); g.addColorStop(0.84,'rgba(48,48,50,0)'); g.addColorStop(1,'rgba(48,48,50,0.26)'); x.fillStyle=g; x.fillRect(0,0,S,S);
+  const t=mkTex(c,1,1); t.anisotropy=16; return t; }
+let RAYTEX=null, RAYMAT=null, RAYS=null;
+function sunRayTex(){ if(RAYTEX) return RAYTEX; const W=64,HH=256,c=mkCanvas(W,HH),x=c.getContext('2d');
+  const g=x.createLinearGradient(0,HH,0,0); g.addColorStop(0,'rgba(255,247,222,0.95)'); g.addColorStop(0.22,'rgba(255,243,208,0.5)'); g.addColorStop(0.62,'rgba(255,240,205,0.16)'); g.addColorStop(1,'rgba(255,238,200,0)'); x.fillStyle=g; x.fillRect(0,0,W,HH);
+  x.globalCompositeOperation='destination-in'; const gh=x.createLinearGradient(0,0,W,0); gh.addColorStop(0,'rgba(0,0,0,0)'); gh.addColorStop(0.42,'rgba(0,0,0,1)'); gh.addColorStop(0.58,'rgba(0,0,0,1)'); gh.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=gh; x.fillRect(0,0,W,HH);
+  RAYTEX=new THREE.CanvasTexture(c); RAYTEX.encoding=THREE.sRGBEncoding; return RAYTEX; }
+function buildSunRays(wg,T){
+  RAYS=null; const tex=sunRayTex();
+  if(!RAYMAT){ RAYMAT=new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,side:THREE.DoubleSide,opacity:0.45,color:0xfff0d2}); RAYMAT.__shared=true; }
+  const grp=new THREE.Group(); grp.renderOrder=7; const hw=T.width/2, N=T.N, list=[], count=MOBILE?30:64;
+  for(let k=0;k<count;k++){
+    const i=Math.floor(Math.random()*N), onKerb=(k%3===0), sd=Math.random()<0.5?-1:1;
+    const off=onKerb? sd*(hw+0.15+Math.random()*1.15) : sd*(Math.random()*Math.min(hw+7,15));
+    const p=pointAt(T,i,off,0), hh=onKerb? 2.2+Math.random()*4.2 : 5.5+Math.random()*11, ww=onKerb? 0.45+Math.random()*0.85 : 1.3+Math.random()*3.4;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),RAYMAT);
+    m.position.set(p[0],p[1]+hh*0.5,p[2]); m.scale.set(ww,hh,1); m.rotation.order='YXZ'; m.renderOrder=7;
+    m.userData={w:ww,y0:p[1]+hh*0.5,ph:Math.random()*6.283,sp:0.55+Math.random()*0.95,lean:(Math.random()-0.5)*0.34};
+    grp.add(m); list.push(m);
+  }
+  wg.add(grp); RAYS={grp:grp,list:list};
+}
+function updateSunRays(){
+  if(!RAYS||!RAYMAT) return; const t=performance.now()*0.001, cx=camera.position.x, cz=camera.position.z;
+  RAYMAT.opacity=0.40+Math.sin(t*0.75)*0.07;
+  for(const m of RAYS.list){ const u=m.userData, dx=m.position.x-cx, dz=m.position.z-cz, d2=dx*dx+dz*dz;
+    m.visible=d2<40000; if(!m.visible) continue;
+    m.rotation.y=Math.atan2(dx,dz); m.rotation.z=u.lean+Math.sin(t*u.sp+u.ph)*0.055;
+    m.scale.x=u.w*(0.88+0.12*Math.sin(t*u.sp*1.6+u.ph));
+    m.position.y=u.y0+Math.sin(t*u.sp*0.8+u.ph)*0.22; }
+}
 function grassTex(decor){ const S=512,c=mkCanvas(S,S),x=c.getContext('2d'); const base=decor==='city'?[104,108,102]:(decor==='forest'?[44,84,40]:decor==='open'?[86,132,58]:[62,110,46]);
   x.fillStyle='rgb('+base+')'; x.fillRect(0,0,S,S);
   for(let i=0;i<340;i++){ const r=20+Math.random()*70,cx=Math.random()*S,cy=Math.random()*S,v=(Math.random()-0.5)*30; const g=x.createRadialGradient(cx,cy,1,cx,cy,r); g.addColorStop(0,'rgba('+(base[0]+v|0)+','+(base[1]+v*1.2|0)+','+(base[2]+v*0.8|0)+',0.6)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(cx-r,cy-r,r*2,r*2); }
@@ -849,7 +886,7 @@ function buildWorld(T){
   const paved=T.grass?5.5:0.6;
   // asphalt
   const at=asphaltTex(),an=asphaltNormalTex(),ar=asphaltRoughTex(); at.anisotropy=16;
-  const am=new THREE.MeshStandardMaterial({map:at,normalMap:an,normalScale:new THREE.Vector2(0.6,0.6),roughnessMap:ar,roughness:1,metalness:0.03,envMapIntensity:0.45,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide}); ASSET.mats.asphalt=am; ASSET.mats.asphaltTex=at;
+  const am=new THREE.MeshPhysicalMaterial({map:at,normalMap:an,normalScale:new THREE.Vector2(0.6,0.6),roughnessMap:ar,roughness:0.62,metalness:0.06,clearcoat:0.7,clearcoatRoughness:0.3,envMapIntensity:0.85,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide}); ASSET.mats.asphalt=am; ASSET.mats.asphaltTex=at;
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw,0.06),i=>pointAt(T,i,hw,0.06),null,null,8,true),am));
   const edgeMat=new THREE.MeshStandardMaterial({color:0xdedbd2,roughness:0.7,metalness:0,envMapIntensity:0.5,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw-0.24,0.063),i=>pointAt(T,i,hw-0.06,0.063),null,i=>!pitS(i)),edgeMat));
@@ -865,7 +902,7 @@ function buildWorld(T){
   const pvMask=(i)=>!pitS(i);
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw+1.4,0.05),i=>pointAt(T,i,hw+1.4+paved,0.05),null,pvMask,8,true),dm));
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw-1.4-paved,0.05),i=>pointAt(T,i,-hw-1.4,0.05),null,null,8,true),dm));
-  const kerbMat=new THREE.MeshStandardMaterial({vertexColors:true,normalMap:an,normalScale:new THREE.Vector2(0.3,0.3),roughness:0.46,metalness:0.02,envMapIntensity:0.6,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
+  const kerbMat=new THREE.MeshPhysicalMaterial({map:kerbTex(),vertexColors:true,normalMap:an,normalScale:new THREE.Vector2(0.42,0.42),roughness:0.52,metalness:0.02,clearcoat:0.5,clearcoatRoughness:0.3,envMapIntensity:0.75,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
   const kc=(i)=>kerbC[Math.floor(i/3)%2];
   const kerbR=(i)=>{ const k=T.k[i]; return (k>0.0045||k<-0.012)&&!pitS(i); }, kerbL=(i)=>{ const k=T.k[i]; return (k<-0.0045||k>0.012); };
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw,0.055),i=>pointAt(T,i,hw+1.4,0.135),kc,kerbR,1,true),kerbMat));
@@ -1014,6 +1051,7 @@ function buildWorld(T){
     const hr=Math.min(4900,Math.max(maxx-minx,maxz-minz)*0.5+2300), hh=hr*0.3;
     const ring=new THREE.Mesh(new THREE.CylinderGeometry(hr,hr,hh,96,1,true),new THREE.MeshBasicMaterial({map:mtex,transparent:true,depthWrite:false,side:THREE.BackSide,fog:false,alphaTest:0.02}));
     ring.position.set(cx,hh*0.36,cz); ring.renderOrder=-5; wg.add(ring); }
+  buildSunRays(wg,T);
   wg.traverse(o=>{ if(o.isMesh){ o.receiveShadow=true; } }); toLinear(wg);
   scene.add(wg);
   // sun position & track-specific sky tint
@@ -1629,6 +1667,7 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   updateParticles(partSmoke,dt,-0.6,f=>[0.8*f+0.1,0.8*f+0.1,0.8*f+0.1]); updateParticles(partSpark,dt,12,f=>[f,f*0.7,f*0.25]);
   // sun/clouds drift
   skyMesh.children.forEach(c=>{ if(c.userData.cloud) c.position.x+=dt*4; });
+  updateSunRays();
   { const fx2=Math.sin(H.psi), fz2=-Math.cos(H.psi); sunL.target.position.set(H.x+fx2*30,ey,H.z+fz2*30); sunL.position.set(H.x+fx2*30-270,ey+450,H.z+fz2*30+180); }
   if(!scene.environment&&!window.__FBENV){ window.__FBENV=1; fallbackEnv(); }
   updateCamera(dt);
