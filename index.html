@@ -702,10 +702,37 @@ function placeCar(o,x,z,psi,steer,spin,brake,y,pitch,roll){
 
 // ================= App: world / track building =================
 function disposeGroup(g){ g.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material&&!o.material.__shared){ if(o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
-function asphaltTex(){ const c=mkCanvas(128,256),x=c.getContext('2d'); x.fillStyle='#43464c'; x.fillRect(0,0,128,256); for(let i=0;i<5200;i++){ const v=60+Math.random()*34|0; x.fillStyle='rgb('+v+','+(v+2)+','+(v+6)+')'; x.fillRect(Math.random()*128,Math.random()*256,1+Math.random()*1.5,1+Math.random()*2); }
-  const g=x.createLinearGradient(0,0,128,0); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(0.22,'rgba(0,0,0,0)'); g.addColorStop(0.36,'rgba(8,8,10,.30)'); g.addColorStop(0.5,'rgba(0,0,0,.08)'); g.addColorStop(0.64,'rgba(8,8,10,.30)'); g.addColorStop(0.78,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(0,0,128,256);
-  x.fillStyle='rgba(235,235,235,.92)'; x.fillRect(3,0,3,256); x.fillRect(122,0,3,256); return mkTex(c); }
-function grassTex(decor){ const c=mkCanvas(256,256),x=c.getContext('2d'); const base=decor==='city'?[110,112,108]:(decor==='forest'?[52,92,46]:decor==='open'?[92,138,62]:[70,118,52]); x.fillStyle='rgb('+base+')'; x.fillRect(0,0,256,256); for(let i=0;i<9000;i++){ const k=(Math.random()-0.5)*34; x.fillStyle='rgb('+(base[0]+k|0)+','+(base[1]+k*1.2|0)+','+(base[2]+k|0)+')'; x.fillRect(Math.random()*256,Math.random()*256,2,2+Math.random()*3); } return mkTex(c,1,1); }
+function asphaltTex(){ const W=512,H=1024,c=mkCanvas(W,H),x=c.getContext('2d');
+  x.fillStyle='#313336'; x.fillRect(0,0,W,H);
+  for(let i=0;i<170;i++){ const r=30+Math.random()*130,cx=Math.random()*W,cy=Math.random()*H,v=(Math.random()-0.5)*14; const g=x.createRadialGradient(cx,cy,1,cx,cy,r); g.addColorStop(0,'rgba('+(46+v|0)+','+(48+v|0)+','+(52+v|0)+',0.45)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(cx-r,cy-r,r*2,r*2); }
+  for(let i=0;i<64000;i++){ const v=42+Math.random()*48|0; x.fillStyle='rgba('+v+','+(v+1)+','+(v+4)+','+(0.30+Math.random()*0.55)+')'; const sz=0.7+Math.random()*1.7; x.fillRect(Math.random()*W,Math.random()*H,sz,sz); }
+  for(let i=0;i<7000;i++){ const v=118+Math.random()*64|0; x.fillStyle='rgba('+v+','+v+','+(v-8)+',0.32)'; x.fillRect(Math.random()*W,Math.random()*H,1,1); }
+  for(let i=0;i<5;i++){ const yy=Math.random()*H; x.strokeStyle='rgba(16,16,18,0.5)'; x.lineWidth=1.6; x.beginPath(); x.moveTo(0,yy); for(let xx=0;xx<=W;xx+=24) x.lineTo(xx,yy+Math.sin(xx*0.028+i)*2.4+(Math.random()-0.5)*3.2); x.stroke(); }
+  x.strokeStyle='rgba(10,10,12,0.34)'; x.lineWidth=1;
+  for(let i=0;i<28;i++){ let xx=Math.random()*W,yy=Math.random()*H; x.beginPath(); x.moveTo(xx,yy); for(let k=0;k<7;k++){ xx+=(Math.random()-0.5)*46; yy+=Math.random()*34; x.lineTo(xx,yy); } x.stroke(); }
+  const t=mkTex(c,3,2); t.anisotropy=16; return t; }
+function linTex(c,rx,ry){ const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; if(rx) t.repeat.set(rx,ry); t.anisotropy=8; return t; }
+function asphaltNormalTex(){ const S=256,c=mkCanvas(S,S),x=c.getContext('2d');
+  x.fillStyle='#808080'; x.fillRect(0,0,S,S);
+  for(let i=0;i<30000;i++){ const v=Math.random()*255|0; x.fillStyle='rgb('+v+','+v+','+v+')'; x.beginPath(); x.arc(Math.random()*S,Math.random()*S,0.5+Math.random()*1.7,0,6.2832); x.fill(); }
+  const src=x.getImageData(0,0,S,S).data,out=x.createImageData(S,S),d=out.data,at=(px,py)=>src[((((py+S)%S)*S)+((px+S)%S))*4]/255,k=2.2;
+  for(let py=0;py<S;py++)for(let px=0;px<S;px++){ const nx=-(at(px+1,py)-at(px-1,py))*k,ny=-(at(px,py+1)-at(px,py-1))*k,nz=1,l=Math.hypot(nx,ny,nz),i=(py*S+px)*4; d[i]=(nx/l*0.5+0.5)*255; d[i+1]=(ny/l*0.5+0.5)*255; d[i+2]=(nz/l*0.5+0.5)*255; d[i+3]=255; }
+  x.putImageData(out,0,0); return linTex(c,3,2); }
+function asphaltRoughTex(){ const S=256,c=mkCanvas(S,S),x=c.getContext('2d');
+  x.fillStyle='#d8d8d8'; x.fillRect(0,0,S,S);
+  for(let i=0;i<90;i++){ const r=18+Math.random()*70,cx=Math.random()*S,cy=Math.random()*S,v=(Math.random()-0.5)*54; const g=x.createRadialGradient(cx,cy,1,cx,cy,r); g.addColorStop(0,'rgba('+(200+v|0)+','+(200+v|0)+','+(200+v|0)+',0.55)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(cx-r,cy-r,r*2,r*2); }
+  for(let i=0;i<14000;i++){ const v=170+Math.random()*80|0; x.fillStyle='rgba('+v+','+v+','+v+',0.5)'; x.fillRect(Math.random()*S,Math.random()*S,1+Math.random()*2,1+Math.random()*2); }
+  return linTex(c,3,2); }
+function concreteTex(){ const S=512,c=mkCanvas(S,S),x=c.getContext('2d'); x.fillStyle='#6d7076'; x.fillRect(0,0,S,S);
+  for(let i=0;i<22000;i++){ const v=96+Math.random()*46|0; x.fillStyle='rgba('+v+','+v+','+(v+3)+','+(0.25+Math.random()*0.4)+')'; x.fillRect(Math.random()*S,Math.random()*S,1+Math.random()*2,1+Math.random()*2); }
+  for(let i=0;i<70;i++){ const r=16+Math.random()*60,cx=Math.random()*S,cy=Math.random()*S,v=(Math.random()-0.5)*26; const g=x.createRadialGradient(cx,cy,1,cx,cy,r); g.addColorStop(0,'rgba('+(110+v|0)+','+(112+v|0)+','+(116+v|0)+',0.4)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(cx-r,cy-r,r*2,r*2); }
+  x.strokeStyle='rgba(40,42,46,0.35)'; x.lineWidth=1.5; x.strokeRect(0,0,S,S); return mkTex(c,2,2); }
+function grassTex(decor){ const S=512,c=mkCanvas(S,S),x=c.getContext('2d'); const base=decor==='city'?[104,108,102]:(decor==='forest'?[44,84,40]:decor==='open'?[86,132,58]:[62,110,46]);
+  x.fillStyle='rgb('+base+')'; x.fillRect(0,0,S,S);
+  for(let i=0;i<340;i++){ const r=20+Math.random()*70,cx=Math.random()*S,cy=Math.random()*S,v=(Math.random()-0.5)*30; const g=x.createRadialGradient(cx,cy,1,cx,cy,r); g.addColorStop(0,'rgba('+(base[0]+v|0)+','+(base[1]+v*1.2|0)+','+(base[2]+v*0.8|0)+',0.6)'); g.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g; x.fillRect(cx-r,cy-r,r*2,r*2); }
+  for(let i=0;i<26000;i++){ const k=(Math.random()-0.5)*46; x.fillStyle='rgba('+(base[0]+k|0)+','+(base[1]+k*1.25|0)+','+(base[2]+k|0)+','+(0.35+Math.random()*0.5)+')'; x.fillRect(Math.random()*S,Math.random()*S,1+Math.random()*2,2+Math.random()*4); }
+  for(let i=0;i<1400;i++){ const k=(Math.random()-0.5)*20; x.fillStyle='rgba('+(base[0]+k+34|0)+','+(base[1]+k+30|0)+','+(base[2]+k|0)+',0.22)'; x.fillRect(Math.random()*S,Math.random()*S,1,3+Math.random()*5); }
+  return mkTex(c,1,1); }
 const CROWD_SPOTS=[];
 function buildCrowd(wg){
   const n=CROWD_SPOTS.length; if(!n) return;
@@ -821,23 +848,24 @@ function buildWorld(T){
   const pitS=(i)=>inPitZone(T,i*T.ds);
   const paved=T.grass?5.5:0.6;
   // asphalt
-  const at=asphaltTex(); at.anisotropy=16; const am=new THREE.MeshStandardMaterial({map:at,bumpMap:at,bumpScale:0.3,roughness:0.9,metalness:0.04,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide}); ASSET.mats.asphalt=am; ASSET.mats.asphaltTex=at;
-  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw,0.06),i=>pointAt(T,i,hw,0.06),null,null,16,true),am));
-  const edgeMat=new THREE.MeshStandardMaterial({color:0xecece8,roughness:0.85,metalness:0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+  const at=asphaltTex(),an=asphaltNormalTex(),ar=asphaltRoughTex(); at.anisotropy=16;
+  const am=new THREE.MeshStandardMaterial({map:at,normalMap:an,normalScale:new THREE.Vector2(0.6,0.6),roughnessMap:ar,roughness:1,metalness:0.03,envMapIntensity:0.45,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide}); ASSET.mats.asphalt=am; ASSET.mats.asphaltTex=at;
+  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw,0.06),i=>pointAt(T,i,hw,0.06),null,null,8,true),am));
+  const edgeMat=new THREE.MeshStandardMaterial({color:0xdedbd2,roughness:0.7,metalness:0,envMapIntensity:0.5,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw-0.24,0.063),i=>pointAt(T,i,hw-0.06,0.063),null,i=>!pitS(i)),edgeMat));
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw+0.06,0.063),i=>pointAt(T,i,-hw+0.24,0.063),null,null),edgeMat));
   // pit lane surface (right side)
-  const pm=new THREE.MeshStandardMaterial({color:0x4b4e54,roughness:0.9,metalness:0.02,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide});
-  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw-0.05,0.062),i=>pointAt(T,i,hw+14,0.062),null,pitS),pm));
+  const pm=new THREE.MeshStandardMaterial({map:concreteTex(),normalMap:an,normalScale:new THREE.Vector2(0.35,0.35),roughness:0.88,metalness:0.02,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide});
+  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw-0.05,0.062),i=>pointAt(T,i,hw+14,0.062),null,pitS,8,true),pm));
   const lm=new THREE.MeshBasicMaterial({color:0xffffff,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,side:THREE.DoubleSide});
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw+1.0,0.064),i=>pointAt(T,i,hw+1.2,0.064),null,pitS),lm));
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw+11.8,0.064),i=>pointAt(T,i,hw+12.0,0.064),null,pitS),new THREE.MeshBasicMaterial({color:0xffd400,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,side:THREE.DoubleSide})));
   // run-off paved + kerbs
-  const dm=new THREE.MeshStandardMaterial({color:paveC,roughness:0.92,metalness:0.02,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const dm=new THREE.MeshStandardMaterial({map:concreteTex(),normalMap:an,normalScale:new THREE.Vector2(0.3,0.3),color:paveC,roughness:0.92,metalness:0.02,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   const pvMask=(i)=>!pitS(i);
-  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw+1.4,0.05),i=>pointAt(T,i,hw+1.4+paved,0.05),null,pvMask),dm));
-  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw-1.4-paved,0.05),i=>pointAt(T,i,-hw-1.4,0.05),null),dm));
-  const kerbMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.55,metalness:0.02,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
+  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw+1.4,0.05),i=>pointAt(T,i,hw+1.4+paved,0.05),null,pvMask,8,true),dm));
+  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw-1.4-paved,0.05),i=>pointAt(T,i,-hw-1.4,0.05),null,null,8,true),dm));
+  const kerbMat=new THREE.MeshStandardMaterial({vertexColors:true,normalMap:an,normalScale:new THREE.Vector2(0.3,0.3),roughness:0.46,metalness:0.02,envMapIntensity:0.6,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
   const kc=(i)=>kerbC[Math.floor(i/3)%2];
   const kerbR=(i)=>{ const k=T.k[i]; return (k>0.0045||k<-0.012)&&!pitS(i); }, kerbL=(i)=>{ const k=T.k[i]; return (k<-0.0045||k>0.012); };
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw,0.055),i=>pointAt(T,i,hw+1.4,0.135),kc,kerbR),kerbMat));
@@ -950,7 +978,7 @@ function buildWorld(T){
   { const gt=grassTex(decor); const M=R1+60, gx0=minx-M, gx1=maxx+M, gz0=minz-M, gz1=maxz+M; const stp=Math.max(22,Math.ceil(Math.max(gx1-gx0,gz1-gz0)/190)); const nx=Math.ceil((gx1-gx0)/stp), nz=Math.ceil((gz1-gz0)/stp);
     const pos=new Float32Array((nx+1)*(nz+1)*3), uv=new Float32Array((nx+1)*(nz+1)*2); for(let a=0;a<=nz;a++) for(let c2=0;c2<=nx;c2++){ const x=gx0+c2*stp, z=gz0+a*stp; const t=tinfo(x,z); let h=0, under=0; if(t){ const e=T.elev[t.i]; if(t.d<R0) h=e; else h=e*(1-smooth((t.d-R0)/FALL)); const me=minE(x,z,stp*1.7); if(me<h) h=me; under=1.0*(1-smooth((t.d-(hw+6))/26)); } const k=a*(nx+1)+c2; pos[k*3]=x; pos[k*3+1]=h-0.7-under; pos[k*3+2]=z; uv[k*2]=x/20; uv[k*2+1]=z/20; }
     const idx=[]; for(let a=0;a<nz;a++) for(let c2=0;c2<nx;c2++){ const k=a*(nx+1)+c2; idx.push(k,k+nx+1,k+1,k+1,k+nx+1,k+nx+2); }
-    const tg=new THREE.BufferGeometry(); tg.setAttribute('position',new THREE.BufferAttribute(pos,3)); tg.setAttribute('uv',new THREE.BufferAttribute(uv,2)); tg.setIndex(idx); tg.computeVertexNormals(); const tmat=new THREE.MeshStandardMaterial({map:gt,roughness:1,metalness:0,side:THREE.DoubleSide}); const tm0=new THREE.Mesh(tg,tmat); tm0.receiveShadow=true; wg.add(tm0); ASSET.mats.grass=tmat;
+    const tg=new THREE.BufferGeometry(); tg.setAttribute('position',new THREE.BufferAttribute(pos,3)); tg.setAttribute('uv',new THREE.BufferAttribute(uv,2)); tg.setIndex(idx); tg.computeVertexNormals(); const tmat=new THREE.MeshStandardMaterial({map:gt,bumpMap:gt,bumpScale:0.4,roughness:1,metalness:0,side:THREE.DoubleSide}); const tm0=new THREE.Mesh(tg,tmat); tm0.receiveShadow=true; wg.add(tm0); ASSET.mats.grass=tmat;
     const bm=new THREE.Mesh(new THREE.PlaneGeometry(40000,40000),new THREE.MeshStandardMaterial({map:gt2(gt),roughness:1,metalness:0})); bm.rotation.x=-Math.PI/2; { let me0=0; for(let q=0;q<N;q++) if(T.elev[q]<me0) me0=T.elev[q]; bm.position.set(cx,Math.min(-0.22,me0-2.5),cz); } wg.add(bm); function gt2(t){ const c=t.clone(); c.needsUpdate=true; c.repeat.set(40000/20,40000/20); return c; } }
   // mown grass stripes beside the run-off
   if(decor!=='city'){ const sm=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.95,metalness:0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}); const bandW=decor==='forest'?14:30; const gcA=[0.29,0.49,0.2], gcB=[0.32,0.54,0.22]; const gc=(i)=>Math.floor(i/9)%2?gcA:gcB;
