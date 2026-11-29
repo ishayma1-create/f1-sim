@@ -239,7 +239,7 @@ function stepCar(car,inp,dt,T){
   if(car.pitLim){ if(car.u>car.pitLim-1) thrT=0; if(car.u>car.pitLim+0.4) brkT=Math.max(brkT,0.45); }
   if(inp.thrKbd&&car.assistSteer){ car.thr+=CLAMP(thrT-car.thr,-dt*9,dt*3.6); } else car.thr+=(thrT-car.thr)*Math.min(1,dt*14); car.brk+=(brkT-car.brk)*Math.min(1,dt*(brkT>car.brk?16:30));
   const vms=Math.max(0,car.u);
-  const dmax=0.34/(1+Math.pow(vms/36,2)); // max wheel angle falls with speed (rack ratio / driver reach)
+  const dmax=0.40/(1+Math.pow(vms/30,2)); // max wheel angle falls with speed (rack ratio / driver reach)
   // analog steering input: keys ramp in and spring back, sticks are lightly filtered
   const rawSteer=CLAMP(inp.steer,-1,1), aK=car.assistSteer?1:1.55;
   let sIn=Number.isFinite(car.steerIn)?car.steerIn:rawSteer;
@@ -1160,10 +1160,11 @@ function readInput(){
   const gps=navigator.getGamepads?navigator.getGamepads():[]; let gp=null; for(const g of gps){ if(g&&g.connected){ gp=g; break; } }
   if(padDbg&&padDbg.on) padDebug(gp);
   if(gp){ pad.on=true; const std=gp.mapping==='standard'; let ax=gp.axes[0]||0;
-    if(Math.abs(ax)<0.12&&gp.buttons[14]&&gp.buttons[15]){ if(gp.buttons[14].pressed) ax=-1; else if(gp.buttons[15].pressed) ax=1; }
+    if(Math.abs(ax)<0.10&&gp.buttons[14]&&gp.buttons[15]){ if(gp.buttons[14].pressed) ax=-1; else if(gp.buttons[15].pressed) ax=1; }
     const pnow=performance.now(), pdt=Math.min(0.1,Math.max(0.001,(pnow-(pad.tp||pnow))/1000)); pad.tp=pnow;
-    const praw=Math.abs(ax)<0.12?0:CLAMP(Math.sign(ax)*Math.pow((Math.abs(ax)-0.12)/0.88,1.7)*(CFG.steerSens||1),-1,1);
-    pad.st=(pad.st||0)+(praw-(pad.st||0))*Math.min(1,pdt*8); if(Math.abs(pad.st)<0.01) pad.st=0;
+    const pn=Math.abs(ax)<0.10?0:Math.min(1,(Math.abs(ax)-0.10)/0.70);
+    const praw=pn?CLAMP(Math.sign(ax)*Math.pow(pn,1.5)*(CFG.steerSens||1),-1,1):0;
+    const pk=Math.abs(praw)>Math.abs(pad.st||0)?18:10; pad.st=(pad.st||0)+(praw-(pad.st||0))*Math.min(1,pdt*pk); if(Math.abs(pad.st)<0.008) pad.st=0;
     if(pad.st!==0){ inp.steer=pad.st; inp.kbd=false; readInput.kbMode=false; }
     let rt=gp.buttons[7]?gp.buttons[7].value:0, lt=gp.buttons[6]?gp.buttons[6].value:0;
     if(!std&&rt<0.02&&lt<0.02){ const a=(i)=>(gp.axes[i]!==undefined&&gp.axes[i]>-0.99)?(gp.axes[i]+1)/2:0; if(gp.axes.length>=6){ rt=Math.max(rt,a(5)); lt=Math.max(lt,a(4)); } else if(gp.axes.length>=4){ const y=-(gp.axes[3]||0); if(y>0.1) rt=y; else if(y<-0.1) lt=-y; } } if(rt>0.02&&rt>=inp.thr){ inp.thr=rt; inp.thrKbd=false; } if(lt>0.02) inp.brk=Math.max(inp.brk,lt);
