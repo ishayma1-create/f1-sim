@@ -1162,7 +1162,7 @@ function readInput(){
   if(gp){ pad.on=true; const std=gp.mapping==='standard'; let ax=gp.axes[0]||0;
     if(Math.abs(ax)<0.10&&gp.buttons[14]&&gp.buttons[15]){ if(gp.buttons[14].pressed) ax=-1; else if(gp.buttons[15].pressed) ax=1; }
     const pnow=performance.now(), pdt=Math.min(0.1,Math.max(0.001,(pnow-(pad.tp||pnow))/1000)); pad.tp=pnow;
-    const pn=Math.abs(ax)<0.10?0:Math.min(1,(Math.abs(ax)-0.10)/0.70);
+    const pn=Math.abs(ax)<0.10?0:Math.min(1,(Math.abs(ax)-0.10)/0.60);
     const pExp=1.5/Math.max(0.4,Math.min(1.6,+CFG.steerSens||1));
     const praw=pn?Math.sign(ax)*Math.pow(pn,pExp):0;
     const pk=Math.abs(praw)>Math.abs(pad.st||0)?18:10; pad.st=(pad.st||0)+(praw-(pad.st||0))*Math.min(1,pdt*pk); if(Math.abs(pad.st)<0.008) pad.st=0;
