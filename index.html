@@ -861,7 +861,7 @@ function buildWorld(T){
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw+1.0,0.064),i=>pointAt(T,i,hw+1.2,0.064),null,pitS),lm));
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw+11.8,0.064),i=>pointAt(T,i,hw+12.0,0.064),null,pitS),new THREE.MeshBasicMaterial({color:0xffd400,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,side:THREE.DoubleSide})));
   // run-off paved + kerbs
-  const dm=new THREE.MeshStandardMaterial({map:concreteTex(),normalMap:an,normalScale:new THREE.Vector2(0.3,0.3),color:paveC,roughness:0.92,metalness:0.02,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const dm=new THREE.MeshStandardMaterial({map:concreteTex(),normalMap:an,normalScale:new THREE.Vector2(0.3,0.3),color:T.grass?0xffffff:0xb4b4b4,roughness:0.92,metalness:0.02,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   const pvMask=(i)=>!pitS(i);
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw+1.4,0.05),i=>pointAt(T,i,hw+1.4+paved,0.05),null,pvMask,8,true),dm));
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw-1.4-paved,0.05),i=>pointAt(T,i,-hw-1.4,0.05),null,null,8,true),dm));
