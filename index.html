@@ -1160,7 +1160,11 @@ function readInput(){
   const gps=navigator.getGamepads?navigator.getGamepads():[]; let gp=null; for(const g of gps){ if(g&&g.connected){ gp=g; break; } }
   if(padDbg&&padDbg.on) padDebug(gp);
   if(gp){ pad.on=true; const std=gp.mapping==='standard'; let ax=gp.axes[0]||0;
-    if(Math.abs(ax)<0.07&&gp.buttons[14]&&gp.buttons[15]){ if(gp.buttons[14].pressed) ax=-1; else if(gp.buttons[15].pressed) ax=1; } if(Math.abs(ax)<0.06) ax=0; else ax=Math.sign(ax)*Math.pow((Math.abs(ax)-0.06)/0.94,1.35); if(ax!==0){ inp.steer=ax; inp.kbd=false; readInput.kbMode=false; }
+    if(Math.abs(ax)<0.12&&gp.buttons[14]&&gp.buttons[15]){ if(gp.buttons[14].pressed) ax=-1; else if(gp.buttons[15].pressed) ax=1; }
+    const pnow=performance.now(), pdt=Math.min(0.1,Math.max(0.001,(pnow-(pad.tp||pnow))/1000)); pad.tp=pnow;
+    const praw=Math.abs(ax)<0.12?0:Math.sign(ax)*Math.pow((Math.abs(ax)-0.12)/0.88,1.7);
+    pad.st=(pad.st||0)+(praw-(pad.st||0))*Math.min(1,pdt*8); if(Math.abs(pad.st)<0.01) pad.st=0;
+    if(pad.st!==0){ inp.steer=pad.st; inp.kbd=false; readInput.kbMode=false; }
     let rt=gp.buttons[7]?gp.buttons[7].value:0, lt=gp.buttons[6]?gp.buttons[6].value:0;
     if(!std&&rt<0.02&&lt<0.02){ const a=(i)=>(gp.axes[i]!==undefined&&gp.axes[i]>-0.99)?(gp.axes[i]+1)/2:0; if(gp.axes.length>=6){ rt=Math.max(rt,a(5)); lt=Math.max(lt,a(4)); } else if(gp.axes.length>=4){ const y=-(gp.axes[3]||0); if(y>0.1) rt=y; else if(y<-0.1) lt=-y; } } if(rt>0.02&&rt>=inp.thr){ inp.thr=rt; inp.thrKbd=false; } if(lt>0.02) inp.brk=Math.max(inp.brk,lt);
     const b=(i)=>gp.buttons[i]&&gp.buttons[i].pressed; const edge=(i,k)=>{ const now=b(i); const was=pad[k]; pad[k]=now; return now&&!was; };
