@@ -398,7 +398,7 @@ function raceMsg(txt,ms,kind){ RACE.msgs.push({t:RACE.t,txt:txt,ms:ms||3000,kind
 function raceSetup(cfg){
   const R=RACE; R.cfg=cfg; R.rnd=mulberry((Date.now()&0xffff)+7);
   const T=buildTrack(cfg.track,1); T.wearScale=cfg.wearScale||1; R.T=T; R.mode=cfg.mode; R.t=0; R.msgs=[]; R.finishOrder=[]; R.results=null; R.bestLap=null; R.ghostBest=null; R.ghostRec=[]; R.bestBins=null; R.curBins=null; R.penalty=0; R.reaction=null; R.sec=undefined; R.secStart=0; R.ghostAcc=0; R.early=false; R.goTime=0; R.holdT=0; R.lightT=0; R.delta=null; R.lastLap=null; R.bestSector=[1e9,1e9,1e9]; R.sectorT=[0,0,0];
-  const Lt=T.N*T.ds; R.Lt=Lt; R.totalLaps=cfg.mode==='race'?cfg.laps:999; R.pitCompound=cfg.pitCompound||'medium';
+  const Lt=T.N*T.ds; R.Lt=Lt; R.totalLaps=cfg.mode==='race'?cfg.laps:999; R.taLaps=cfg.laps||3; R.pitCompound=cfg.pitCompound||'medium';
   // human car
   T.fuelMul=1.15; const H=newCar(T,{compound:cfg.compound,fuel:Math.min(100,Math.round(14+R.totalLaps*2.0*(Lt/5600))),mode:cfg.mode});
   H.assistABS=cfg.abs!==false; H.assistTC=cfg.tc!==false; H.assistSteer=cfg.steerAssist!==false; H.auto=cfg.auto!==false;
@@ -443,6 +443,7 @@ function lapCompleted(c,t){ // c crossed the finish line
   const R=RACE, T=R.T;
   if(R.mode==='race'&&!c.crossedStart){ c.crossedStart=true; c.lapStart=t; if(c.isH){ c.timing=true; R.curBins=new Float32Array(Math.ceil(T.N*T.ds/10)+2); R.ghostRec=[]; R.lapT0=t; } return; }
   c.lapsDone++; const lt=t-c.lapStart; c.lapStart=t; c.lastLap=lt;
+  if(c.isH&&R.mode==='ta'&&c.timing&&!c.finished){ c.taLaps=(c.taLaps||0)+1; if(c.taLaps>=R.taLaps){ c.finished=true; c.finTime=t+(c.penTime||0); R.finishOrder.push(c); raceMsg('🏁 סיום המקצה — חוזר למוסך',4500,'good'); } }
   if(c.isH){
     if(R.mode==='race'&&c.lapsDone===1){ /* standing-start lap */ }
     const valid=!(R.mode!=='race'&&c.lapsDone<1);
@@ -542,7 +543,7 @@ function raceFrame(dt,inp){
   } else { H.inLane=false; H.pitLim=0; H.served=false; H.boxHint=false; if(H.servicing){ H.servicing=false; H.hold=false; } }
   // finish handling for human
   if(H.finished&&R.state!=='finished'){ R.state='finished'; H.parked=false; raceMsg('🏁 סיום המירוץ — חוזר למוסך',3500,'good'); }
-  if(R.state==='finished'&&!R.results){ if(R.finishOrder.length>=R.cars.length||R.t>H.finTime+25){ R.results=true; } }
+  if(R.state==='finished'&&!R.results){ if(R.mode==='race'){ if(R.finishOrder.length>=R.cars.length||R.t>H.finTime+25){ R.results=true; } } else if(H.parked||R.t>H.finTime+90){ R.results=true; } }
   R.order=rankOrder(); H.rank=R.order.indexOf(H)+1;
 }
 
@@ -1305,7 +1306,7 @@ function updateHUD(dt){
   const cp=COMPOUNDS[H.compound]; for(let i=0;i<4;i++){ const el=$('ty'+i), tt=H.tyreT[i]; const h=CLAMP((tt-cp.topt)/28,-1.5,1.5); let c; if(h<-0.2) c='hsl(210,80%,'+(48-h*8)+'%)'; else if(h>0.25) c='hsl('+(Math.max(0,50-h*55))+',90%,50%)'; else c='hsl(130,70%,42%)'; el.style.background=c; el.querySelector('b').textContent=Math.round(tt); el.querySelector('u').style.height=(100*(1-H.tyreW[i]))+'%'; }
   $('cmpl').style.background=cp.col; $('cmpl').textContent=cp.name[0]; 
   // lap info
-  const lapTxt=R.mode==='race'?('LAP '+Math.min(H.lapsDone+1,R.totalLaps)+'/'+R.totalLaps):(R.mode==='ta'?'TIME ATTACK':'FREE PRACTICE'); $('lapinfo').textContent=lapTxt+(R.mode==='race'?'   '+ordSuffix(H.rank)+'/'+R.cars.length:'');
+  const lapTxt=R.mode==='race'?('LAP '+Math.min(H.lapsDone+1,R.totalLaps)+'/'+R.totalLaps):(R.mode==='ta'?('TIME ATTACK '+(H.taLaps||0)+'/'+R.taLaps):'FREE PRACTICE'); $('lapinfo').textContent=lapTxt+(R.mode==='race'?'   '+ordSuffix(H.rank)+'/'+R.cars.length:'');
   const lt=(R.state==='racing'||R.state==='flying')&&H.timing?R.t-H.lapStart:0; $('tCur').textContent=fmtT(lt); $('tLast').textContent=fmtT(R.lastLap); $('tBest').textContent=fmtT(H.bestLap);
   const dl=R.delta, de=$('delta'); if(dl==null){ de.textContent='Δ --'; de.className=''; } else { de.textContent='Δ '+(dl>0?'+':'')+dl.toFixed(3); de.className=dl<0?'g':'r'; }
   const sec=$('sectors'); let sh=''; for(let i=0;i<3;i++){ const v=R.sectorT[i]; sh+='<span class="'+(v&&v<=R.bestSector[i]+0.0005?'p':'')+'">S'+(i+1)+' '+(v?v.toFixed(2):'--')+'</span>'; } sec.innerHTML=sh;
