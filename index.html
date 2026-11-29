@@ -239,7 +239,7 @@ function stepCar(car,inp,dt,T){
   if(car.pitLim){ if(car.u>car.pitLim-1) thrT=0; if(car.u>car.pitLim+0.4) brkT=Math.max(brkT,0.45); }
   if(inp.thrKbd&&car.assistSteer){ car.thr+=CLAMP(thrT-car.thr,-dt*9,dt*3.6); } else car.thr+=(thrT-car.thr)*Math.min(1,dt*14); car.brk+=(brkT-car.brk)*Math.min(1,dt*(brkT>car.brk?16:30));
   const vms=Math.max(0,car.u);
-  const dmax=0.46/(1+Math.pow(vms/30,2)); // max wheel angle falls with speed (rack ratio / driver reach)
+  const dmax=0.56/(1+Math.pow(vms/33,2)); // max wheel angle falls with speed (rack ratio / driver reach)
   // analog steering input: keys ramp in and spring back, sticks are lightly filtered
   const rawSteer=CLAMP(inp.steer,-1,1), aK=car.assistSteer?1:1.55;
   let sIn=Number.isFinite(car.steerIn)?car.steerIn:rawSteer;
