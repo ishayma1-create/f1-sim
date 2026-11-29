@@ -868,8 +868,8 @@ function buildWorld(T){
   const kerbMat=new THREE.MeshStandardMaterial({vertexColors:true,normalMap:an,normalScale:new THREE.Vector2(0.3,0.3),roughness:0.46,metalness:0.02,envMapIntensity:0.6,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
   const kc=(i)=>kerbC[Math.floor(i/3)%2];
   const kerbR=(i)=>{ const k=T.k[i]; return (k>0.0045||k<-0.012)&&!pitS(i); }, kerbL=(i)=>{ const k=T.k[i]; return (k<-0.0045||k>0.012); };
-  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw,0.055),i=>pointAt(T,i,hw+1.4,0.135),kc,kerbR),kerbMat));
-  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw-1.4,0.135),i=>pointAt(T,i,-hw,0.055),kc,kerbL),kerbMat));
+  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw,0.055),i=>pointAt(T,i,hw+1.4,0.135),kc,kerbR,1,true),kerbMat));
+  wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw-1.4,0.135),i=>pointAt(T,i,-hw,0.055),kc,kerbL,1,true),kerbMat));
   const rubberMat=new THREE.MeshStandardMaterial({color:0x16171b,roughness:0.98,metalness:0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,hw,0.056),i=>pointAt(T,i,hw+0.32,0.074),null,kerbR),rubberMat));
   wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,-hw-0.32,0.074),i=>pointAt(T,i,-hw,0.056),null,kerbL),rubberMat));
