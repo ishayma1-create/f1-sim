@@ -574,9 +574,38 @@ function garageDrive(car,T){ // cool-down lap: drive back to the team box, then 
   const dmax=0.34/(1+Math.pow(Math.max(0,car.u)/42,2)); const st=CLAMP(sw/dmax,-1,1);
   const err=car.u-vt;
   return {thr:err<-0.5?1:CLAMP(-err*0.5+0.5,0,1),brk:err>1.5?CLAMP(err*0.12-0.05,0,1):0,steer:st,kbd:false,
-    park:inLane&&(dBox<6||dBox>Lt-8)};
+    park:inLane&&dBox<14};
 }
 
+function startPark(car,T){ // turn off the pit lane and physically roll into the team garage box
+  const Lt=T.N*T.ds, laneD=T.width/2+7.6, sb=car.pitTeamS;
+  const nr=trackNearest(T,car.x,car.z,car.hint);
+  let u=((nr.s-sb)%Lt+Lt)%Lt; if(u>Lt/2) u-=Lt;
+  const v0=nr.d-laneD, u0=Math.min(-3,u);
+  const P=[[u0,v0],[u0+5.5,v0],[0,4.6],[0,6.2]];
+  const bez=t=>{ const it=1-t; return [0,1].map(k=>it*it*it*P[0][k]+3*it*it*t*P[1][k]+3*it*t*t*P[2][k]+t*t*t*P[3][k]); };
+  const pts=[]; for(let i=0;i<=26;i++) pts.push(bez(i/26));
+  for(let i=1;i<=6;i++) pts.push([0,6.2+(11.5-6.2)*i/6]);
+  const w=pts.map(p=>{ const tp=trackPos(T,sb+p[0],laneD+p[1]); return {x:tp.x,z:tp.z,s:sb+p[0],d:laneD+p[1]}; });
+  let len=0; const cum=[0]; for(let i=1;i<w.length;i++){ len+=Math.hypot(w[i].x-w[i-1].x,w[i].z-w[i-1].z); cum.push(len); }
+  const sp=CLAMP(car.u,4,9);
+  car.pk={w:w,cum:cum,len:len,t:0,v0:sp,dur:CLAMP(2*len/sp,2.4,6.5)};
+  car.wall=false; car.hold=true;
+}
+function parkStep(car,T,dt){
+  const pk=car.pk; pk.t+=dt;
+  const laneD=T.width/2+7.6, sb=car.pitTeamS;
+  const s=Math.min(pk.len,pk.v0*pk.t*(1-pk.t/(2*pk.dur))), v=Math.max(0,pk.v0*(1-pk.t/pk.dur));
+  let i=1; while(i<pk.cum.length-1&&pk.cum[i]<s) i++;
+  const a=pk.w[i-1], b=pk.w[i], seg=Math.max(0.001,pk.cum[i]-pk.cum[i-1]), f=CLAMP((s-pk.cum[i-1])/seg,0,1);
+  const psi=Math.atan2(b.x-a.x,-(b.z-a.z));
+  let dp=psi-car.psi; while(dp>Math.PI) dp-=2*Math.PI; while(dp<-Math.PI) dp+=2*Math.PI;
+  car.steer=CLAMP(dp/Math.max(0.001,dt)*0.12,-0.34,0.34);
+  car.x=LERP(a.x,b.x,f); car.z=LERP(a.z,b.z,f); car.s=LERP(a.s,b.s,f); car.d=LERP(a.d,b.d,f);
+  car.elev=elevAt(T,sb)+0.12*CLAMP((car.d-laneD-4)/6,0,1);
+  car.psi=psi; car.u=v; car.v=0; car.r=0; car.speedKmh=v*3.6; car.wall=false;
+  if(s>=pk.len-0.02||pk.t>pk.dur+0.5){ car.pk=null; car.parked=true; car.hold=true; car.u=0; car.v=0; car.r=0; car.steer=0; car.speedKmh=0; raceMsg('במוסך הקבוצה — סיום המירוץ',3200,'good'); }
+}
 
 const ASSET={mats:{},tex:{},manifest:null,model:null,envTex:null,bgTex:null,state:'idle',err:''};
 // ================= App: rendering =================
@@ -1709,9 +1738,12 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   if(st==='racing'||st==='flying'||R.state==='racing'||R.state==='flying'||R.state==='finished'){
     if(R.state==='finished'){ H.pitLim=0; if(H.servicing){ H.servicing=false; H.hold=false; }
       if(H.parked){ inp2={thr:0,brk:0,steer:0,kbd:false}; H.u=0; H.v=0; H.r=0; H.hold=true; }
-      else { const gd=garageDrive(H,T); if(gd.park){ H.parked=true; H.hold=true; H.u=0; H.v=0; H.r=0; inp2={thr:0,brk:0,steer:0,kbd:false}; raceMsg('במוסך הקבוצה — סיום המירוץ',3200,'good'); } else inp2=gd; } }
+      else if(H.pk){ inp2={thr:0,brk:0,steer:0,kbd:false}; }
+      else { const gd=garageDrive(H,T); if(gd.park){ startPark(H,T); inp2={thr:0,brk:0,steer:0,kbd:false}; } else inp2=gd; } }
     if(H.servicing){ inp2={thr:0,brk:1,steer:0}; }
-    acc+=dt; let n=0; const prevWall=H.wall; while(acc>=1/240&&n<8){ stepCar(H,inp2,1/240,T); acc-=1/240; n++; } if(acc>1/60) acc=0;
+    acc+=dt; let n=0; const prevWall=H.wall;
+    if(H.pk){ parkStep(H,T,dt); acc=0; }
+    else { while(acc>=1/240&&n<8){ stepCar(H,inp2,1/240,T); acc-=1/240; n++; } if(acc>1/60) acc=0; }
     if(H.wall&&!prevWall){ thump(Math.min(1,H.impact/18)); for(let k=0;k<16;k++) emit(partSpark,H.x,ey+0.25,H.z,(Math.random()-0.5)*12,Math.random()*5,(Math.random()-0.5)*12,0.6,1,0.75,0.25); if(H.impact>5) raceMsg('IMPACT',1200,'bad'); }
     H.wallHit=H.wall; collide(H,R);
   } else { H.u=0;H.v=0;H.r=0; H.speedKmh=0; }
