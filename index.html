@@ -543,7 +543,7 @@ function raceFrame(dt,inp){
   } else { H.inLane=false; H.pitLim=0; H.served=false; H.boxHint=false; if(H.servicing){ H.servicing=false; H.hold=false; } }
   // finish handling for human
   if(H.finished&&R.state!=='finished'){ R.state='finished'; H.parked=false; raceMsg('🏁 סיום המירוץ — חוזר למוסך',3500,'good'); }
-  if(R.state==='finished'&&!R.results){ if(R.mode==='race'){ if(R.finishOrder.length>=R.cars.length||R.t>H.finTime+25){ R.results=true; } } else if(H.parked||R.t>H.finTime+90){ R.results=true; } }
+  if(R.state==='finished'&&!R.results){ if(R.mode==='race'){ if(R.finishOrder.length>=R.cars.length||R.t>H.finTime+25){ R.results=true; } } else if(H.parked||R.t>H.finTime+180){ R.results=true; } }
   R.order=rankOrder(); H.rank=R.order.indexOf(H)+1;
 }
 
