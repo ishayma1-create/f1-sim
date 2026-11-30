@@ -1355,7 +1355,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) audioWak
 // ---------- cockpit instruments (child of camera) ----------
 let cockpit=null, wheelCanvas=null, wheelCtx=null, wheelTex=null, ledMeshes=[];
 function buildCockpit(){ if(cockpit) camera.remove(cockpit); cockpit=new THREE.Group(); const tm=TEAMS[CFG.team%TEAMS.length];
-  const tilt=new THREE.Group(); tilt.position.set(0,-0.055,-0.44); tilt.rotation.x=-0.40; const spin=new THREE.Group(); spin.scale.setScalar(1.06); tilt.add(spin); cockpit.userData.spin=spin;
+  const tilt=new THREE.Group(); tilt.position.set(0,-0.175,-0.50); tilt.rotation.x=-0.40; const spin=new THREE.Group(); spin.scale.setScalar(1.06); tilt.add(spin); cockpit.userData.spin=spin;
   const ph=(c,s)=>new THREE.MeshStandardMaterial({color:c,roughness:Math.max(0.12,1-(s||50)/130),metalness:0.18}); const carbon=ph(0x16181d,70); carbon.map=carbonTex(); carbon.roughness=0.42; carbon.metalness=0.3; const dark=ph(0x0a0b0e,30), rubber=new THREE.MeshStandardMaterial({color:0x0b0b0d,roughness:0.9,metalness:0.02}), alu=ph(0x9aa0a8,90), team=ph(tm.c,60), glove=new THREE.MeshStandardMaterial({color:0x101216,roughness:0.88,metalness:0.04}), suit=new THREE.MeshLambertMaterial({color:tm.c});
   const b=(par,w,h,d,x,y,z,m,rx,ry,rz)=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); o.position.set(x,y,z); if(rx||ry||rz) o.rotation.set(rx||0,ry||0,rz||0); par.add(o); return o; };
   // steering wheel body: rectangular carbon plate with cut grips, alu spine, paddles behind
@@ -1373,10 +1373,10 @@ function buildCockpit(){ if(cockpit) camera.remove(cockpit); cockpit=new THREE.G
   ledMeshes=[]; for(let k=0;k<15;k++){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.0085,0.007,0.004),new THREE.MeshBasicMaterial({color:0x151515})); m.position.set(-0.07+k*0.01,0.043,0.0165); spin.add(m); ledMeshes.push(m); }
   // static cockpit surround visible at the edges of the view (padded sides, dash cowl, mirrors)
   const pad=ph(0x1b1e24,20), cowl=ph(0x15171c,45), trim=ph(0x24272e,35);
- b(cockpit,0.46,0.045,0.26,0,-0.205,-0.42,cowl,-0.32);
- b(cockpit,0.10,0.075,0.28,0,-0.155,-0.36,dark,-0.26);
- b(cockpit,0.05,0.13,0.90,0.275,-0.185,-0.45,pad); b(cockpit,0.05,0.13,0.90,-0.275,-0.185,-0.45,pad);
- b(cockpit,0.42,0.03,0.05,0,-0.185,-0.30,trim,-0.30);
+ b(cockpit,0.46,0.045,0.26,0,-0.335,-0.44,cowl,-0.32);
+ b(cockpit,0.10,0.075,0.30,0,-0.285,-0.42,dark,-0.26);
+ b(cockpit,0.05,0.15,0.95,0.275,-0.30,-0.46,pad); b(cockpit,0.05,0.15,0.95,-0.275,-0.30,-0.46,pad);
+ b(cockpit,0.42,0.03,0.05,0,-0.30,-0.32,trim,-0.30);
   
   toLinear(cockpit); cockpit.add(tilt); camera.add(cockpit); cockpit.visible=false; }
 function updateWheelScreen(H,R){ if(!wheelCtx) return; const c=wheelCtx; c.fillStyle='#04070b'; c.fillRect(0,0,256,128); c.textAlign='center'; c.fillStyle='#fff'; c.font='bold 70px Arial'; c.fillText(H.gear,64,82); c.font='bold 26px Arial'; c.fillStyle='#8fd3ff'; c.fillText(Math.round(H.speedKmh)+'',190,48); c.font='13px Arial'; c.fillStyle='#778'; c.fillText('KM/H',190,64);
@@ -1388,7 +1388,7 @@ function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const
   const sh=()=>(Math.random()-0.5)*camShake*(0.4+sp/60);
   let fov=70+Math.min(14,sp*0.13);
   if(camMode===0||camMode===1){ const dist=camMode===0?7.4+sp*0.012:13, hh=camMode===0?2.35:5.6; const cy=camYaw; const px=H.x-Math.sin(cy)*dist, pz=H.z+Math.cos(cy)*dist; camera.position.set(px+sh(),hh+ey+sh(),pz); const lx=H.x+Math.sin(cy)*9, lz=H.z-Math.cos(cy)*9; camera.up.set(0,1,0); camera.lookAt(lx,ey+(camMode===0?0.9:0.4)+Math.max(0,(H.slopeV||0))*6,lz); fov=camMode===0?fov:56; }
-  else if(camMode===2){ const lg=-H.ay*0.0022, pitch=H.ax*0.0012; const ex=H.x+fx*0.0+rx*lg, ez=H.z+fz*0.0+rz*lg; camera.position.set(ex,ey+0.92+sh()*0.5,ez); camera.rotation.set(pitch+Math.atan(H.slopeV||0)*0.9+sh()*0.01,-H.psi-H.r*0.012,-H.ay*0.0007,'YXZ'); fov=84+Math.min(8,sp*0.07); }
+  else if(camMode===2){ const lg=-H.ay*0.0022, pitch=H.ax*0.0012; const ex=H.x+fx*0.0+rx*lg, ez=H.z+fz*0.0+rz*lg; camera.position.set(ex,ey+1.0+sh()*0.5,ez); camera.rotation.set(pitch+Math.atan(H.slopeV||0)*0.9+sh()*0.01,-H.psi-H.r*0.012,-H.ay*0.0007,'YXZ'); fov=84+Math.min(8,sp*0.07); }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
   if(Math.abs(camera.fov-fov)>0.3){ camera.fov+=(fov-camera.fov)*Math.min(1,dt*4); camera.updateProjectionMatrix(); }
   if(cockpit&&camMode===2){ const spn=cockpit.userData.spin; spn.rotation.z=-H.steer/0.34*1.5; }
