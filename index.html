@@ -675,7 +675,11 @@ function buildCarGeo(team){
   const key=team; if(carGeoCache[key]) return carGeoCache[key]; const tm=TEAMS[team%TEAMS.length], C=tm.c, A=tm.a, K=0x111216, CF=0x1d1f24, MG=0x6c7078, W=0xf0f0f0;
   const body=[], front=[], cf=[]; const both=(p)=>{ body.push(p); front.push(p); };
   // --- monocoque + nose (lofted, smooth) ---
-  both({geo:loft([{z:-3.28,w:0.03,h:0.025,y:0.20},{z:-3.0,w:0.07,h:0.045,y:0.21},{z:-2.5,w:0.11,h:0.075,y:0.25},{z:-1.9,w:0.2,h:0.12,y:0.31},{z:-1.3,w:0.285,h:0.19,y:0.41},{z:-0.7,w:0.31,h:0.23,y:0.45},{z:0.0,w:0.3,h:0.22,y:0.47},{z:0.7,w:0.24,h:0.19,y:0.5}],16),color:C});
+  { const mono=[{z:-3.28,w:0.03,h:0.025,y:0.20},{z:-3.0,w:0.07,h:0.045,y:0.21},{z:-2.5,w:0.11,h:0.075,y:0.25},{z:-1.9,w:0.2,h:0.12,y:0.31},{z:-1.3,w:0.285,h:0.19,y:0.41},{z:-0.7,w:0.31,h:0.23,y:0.45},{z:0.0,w:0.3,h:0.22,y:0.47},{z:0.7,w:0.24,h:0.19,y:0.5}];
+    body.push({geo:loft(mono,16),color:C});
+    // cockpit view: the chassis ends at the front bulkhead, leaving a real opening with a dark carbon tub (no solid body under the steering wheel)
+    front.push({geo:loft(mono.slice(0,5).concat([{z:-0.9,w:0.302,h:0.217,y:0.437}]),16),color:C});
+    front.push(box(0.6,0.44,0.02,0,0.44,-0.9,K)); front.push(box(0.48,0.02,1.05,0,0.27,-0.38,K)); front.push(box(0.02,0.42,1.05,0.25,0.47,-0.38,K)); front.push(box(0.02,0.42,1.05,-0.25,0.47,-0.38,K)); }
   both({geo:new THREE.BoxGeometry(0.1,0.012,1.9),m:M4(0,0.355,-2.35,0.07),color:A});               // nose stripe
   both({geo:new THREE.BoxGeometry(0.34,0.012,0.7),m:M4(0,0.67,-1.25,-0.16),color:W});               // number panel
   // cockpit opening, padded rim and seat
