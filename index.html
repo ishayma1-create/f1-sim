@@ -1375,6 +1375,7 @@ for(const sx of [-1,1]){ const dial=new THREE.Mesh(new THREE.CylinderGeometry(0.
     const mesh=(geo,m,x,y,z,rx,ry,rz,sx2,sy2,sz2)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); o.rotation.set(rx||0,ry||0,rz||0); if(sx2) o.scale.set(sx2,sy2,sz2); spin.add(o); return o; };
     const limb=(a,c,r0,r1,m)=>{ const va=new THREE.Vector3(...a), vb=new THREE.Vector3(...c), d=vb.clone().sub(va); const o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,d.length(),14,1),m); o.position.copy(va).add(vb).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); spin.add(o); return o; };
     const knuckle=new THREE.SphereGeometry(1,14,10);
+    const arms=[]; cockpit.userData.arms=arms;
     for(const sx of [-1,1]){ const gx=0.185*sx;
       // back of the hand: a rounded shell over the outside of the grip, with a team-coloured strap
       mesh(knuckle,glove,gx+0.016*sx,-0.004,-0.004,0,0,0.12*sx,0.034,0.062,0.036);
@@ -1385,7 +1386,8 @@ for(const sx of [-1,1]){ const dial=new THREE.Mesh(new THREE.CylinderGeometry(0.
       limb([gx-0.012*sx,0.03,0.022],[gx-0.042*sx,0.044,0.034],0.012,0.0105,glove); limb([gx-0.042*sx,0.044,0.034],[gx-0.062*sx,0.05,0.036],0.0105,0.009,glove); mesh(knuckle,glove,gx-0.064*sx,0.05,0.036,0,0,0,0.0095,0.0095,0.0095);
       // cuff, velcro strap and race-suit sleeve running back toward the driver
       limb([gx+0.012*sx,-0.06,0.012],[gx+0.02*sx,-0.1,0.05],0.034,0.032,glove); limb([gx+0.014*sx,-0.072,0.022],[gx+0.017*sx,-0.084,0.034],0.0355,0.0355,gAcc);
-      limb([gx+0.02*sx,-0.1,0.05],[gx+0.05*sx,-0.2,0.2],0.042,0.038,suit); }
+      // forearm: lives in the (non-rotating) column frame, stretched each frame from a fixed elbow to the cuff, so it never sweeps across the view
+      const sl=new THREE.Mesh(new THREE.CylinderGeometry(0.038,0.044,1,14,1),suit); tilt.add(sl); arms.push({m:sl,w:new THREE.Vector3(gx+0.02*sx,-0.1,0.05),e:new THREE.Vector3(0.30*sx,-0.34,0.34)}); }
   }
   // LED row & display (canvas)
 // LED row & display (canvas) — sits proud of the plate face so it is never buried in it
@@ -1440,6 +1442,10 @@ function headUpdate(H,dt,sp){ const h=HEAD; if(h.reset){ for(const k of ['x','y'
   return {x:h.x,y:h.y+vy,z:h.z,roll:h.roll+vr,pitch:h.pitch+vp,yaw:h.yaw}; }
 function cpFovKey(d){ if(camMode!==2) return; const cur=Math.round(cockpitFov()); CFG.cpFov=Math.max(40,Math.min(90,cur+d)); saveCfg(); raceMsg('FOV קוקפיט: '+CFG.cpFov+'°',1000); }
 window.addEventListener('keydown',e=>{ if(!running||e.repeat) return; if(e.code==='Minus'||e.code==='NumpadSubtract') cpFovKey(-2); if(e.code==='Equal'||e.code==='NumpadAdd') cpFovKey(2); if(e.code==='Digit0'&&camMode===2){ CFG.cpFov=0; saveCfg(); raceMsg('FOV קוקפיט: אוטומטי ('+Math.round(cockpitFov())+'°)',1200); } });
+const _armW=new THREE.Vector3(), _armD=new THREE.Vector3(), _armUp=new THREE.Vector3(0,1,0);
+function updateArms(c){ const sp=c.userData.spin, a=c.userData.arms; if(!sp||!a) return; const cz=Math.cos(sp.rotation.z), sz=Math.sin(sp.rotation.z), k=sp.scale.x;
+  for(const r of a){ const wx=r.w.x*k, wy=r.w.y*k; _armW.set(wx*cz-wy*sz,wx*sz+wy*cz,r.w.z*k); _armD.copy(_armW).sub(r.e); const L=_armD.length();
+    r.m.position.copy(r.e).add(_armW).multiplyScalar(0.5); r.m.scale.set(1,L,1); r.m.quaternion.setFromUnitVectors(_armUp,_armD.normalize()); } }
 function applyCamVis(){ const H=RACE.H; const o=carObjs[0]; if(!o) return; const cp=camMode===2; document.body.classList.toggle('cp',cp); o.body.visible=cp?!!o.model:camMode!==3; o.fbody.visible=camMode===3||(cp&&!o.model); if(cockpit) cockpit.visible=cp; HEAD.reset=true; o.wheels.forEach(w=>{ w.piv.visible=true; }); camera.near=cp?0.04:(camMode===3?0.2:0.3); camera.updateProjectionMatrix(); }
 function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const sp=Math.max(0,H.u); const ey=H.elev||0; const fx=Math.sin(H.psi), fz=-Math.cos(H.psi), rx=Math.cos(H.psi), rz=Math.sin(H.psi);
   let dy=H.psi-camYaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; camYaw+=dy*(1-Math.exp(-dt*(camMode===1?3.2:5.5)));
@@ -1457,7 +1463,7 @@ function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const
     if(cockpit){ cockpit.position.set(-hd.x,-hd.y,hd.z); cockpit.rotation.set(-hd.pitch,-hd.yaw,-hd.roll,'ZXY'); } }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
   if(Math.abs(camera.fov-fov)>0.3){ camera.fov+=(fov-camera.fov)*(camMode===2?1:Math.min(1,dt*4)); camera.updateProjectionMatrix(); }
-  if(cockpit&&camMode===2){ const spn=cockpit.userData.spin; spn.rotation.z=-H.steer/0.34*1.5; }
+  if(cockpit&&camMode===2){ const spn=cockpit.userData.spin; spn.rotation.z=-H.steer/0.34*1.5; updateArms(cockpit); }
   skyMesh.position.copy(camera.position); skyMesh.position.y=0; }
 // ---------- HUD ----------
 function buildHUD(){
