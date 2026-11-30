@@ -654,7 +654,7 @@ function initRenderer(){
   const bc=mkCanvas(64,64),bx=bc.getContext('2d'),bg=bx.createRadialGradient(32,32,2,32,32,31); bg.addColorStop(0,'rgba(0,0,0,.55)'); bg.addColorStop(1,'rgba(0,0,0,0)'); bx.fillStyle=bg; bx.fillRect(0,0,64,64); blobTex=new THREE.CanvasTexture(bc);
   const pc=mkCanvas(64,64),px=pc.getContext('2d'),pg=px.createRadialGradient(32,32,1,32,32,31); pg.addColorStop(0,'rgba(255,255,255,.9)'); pg.addColorStop(1,'rgba(255,255,255,0)'); px.fillStyle=pg; px.fillRect(0,0,64,64); const partTex=new THREE.CanvasTexture(pc);
   const mk=(n,size,blend)=>{ const g=new THREE.BufferGeometry(); const p0=new Float32Array(n*3); for(let i=0;i<n;i++) p0[i*3+1]=-50; g.setAttribute('position',new THREE.BufferAttribute(p0,3)); g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(n*3),3)); const pts=new THREE.Points(g,new THREE.PointsMaterial({size:size,map:partTex,vertexColors:true,transparent:true,depthWrite:false,blending:blend,sizeAttenuation:true,opacity:0.85})); pts.frustumCulled=false; scene.add(pts); return {pts:pts,n:n,pos:g.attributes.position,col:g.attributes.color,life:new Float32Array(n),vel:new Float32Array(n*3),i:0,max:new Float32Array(n)}; };
-  partSmoke=mk(220,5.2,THREE.NormalBlending); partSpark=mk(160,0.9,THREE.AdditiveBlending);
+  partSmoke=mk(150,4.2,THREE.NormalBlending); partSpark=mk(160,0.9,THREE.AdditiveBlending);
   addEventListener('resize',onResize); onResize();
   try{ loadAssets(); }catch(e){}
 }
@@ -1839,9 +1839,9 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   if(MP.on){ MP.acc+=dt; if(MP.acc>0.066){ MP.acc=0; mpSend({type:'f1-mp-state',x:+H.x.toFixed(2),z:+H.z.toFixed(2),psi:+H.psi.toFixed(3),u:Math.round(H.u*3.6),s:+(H.s||0).toFixed(1),lap:H.lapsDone||0});
     if(H.finished&&!MP.finSent){ MP.finSent=true; mpSend({type:'f1-mp-finish',time:Math.round((H.finTime||R.t)*1000)}); } } }
   // smoke / dust
-  const sp=Math.max(0,H.u); const slipR=Math.abs(H.slipR)*Math.min(1,sp/18); if(sp>4&&(slipR>0.13||H.lockF||H.spin)){ const k=R.t*1000|0; const rx=Math.cos(H.psi), rz=Math.sin(H.psi), fx=Math.sin(H.psi), fz=-Math.cos(H.psi); for(const sd of [-1,1]){ emit(partSmoke,H.x+rx*0.8*sd-fx*1.64,ey+0.25,H.z+rz*0.8*sd-fz*1.64,(Math.random()-0.5)*1.2,0.8+Math.random()*0.8,(Math.random()-0.5)*1.2,1.3,0.82,0.82,0.84); } }
+  const sp=Math.max(0,H.u); const slipR=Math.abs(H.slipR)*Math.min(1,sp/18); if(sp>4&&(slipR>0.22||H.lockF||H.spin)){ const k=R.t*1000|0; const rx=Math.cos(H.psi), rz=Math.sin(H.psi), fx=Math.sin(H.psi), fz=-Math.cos(H.psi); for(const sd of [-1,1]){ if(Math.random()>0.35) continue; emit(partSmoke,H.x+rx*0.8*sd-fx*1.64,ey+0.25,H.z+rz*0.8*sd-fz*1.64,(Math.random()-0.5)*1.2,0.8+Math.random()*0.8,(Math.random()-0.5)*1.2,0.85,0.6,0.61,0.64); } }
   if(H.surf==='grass'&&sp>6&&Math.random()<0.7){ const rx=Math.cos(H.psi), rz=Math.sin(H.psi), fx=Math.sin(H.psi), fz=-Math.cos(H.psi); emit(partSmoke,H.x-fx*1.6+rx*(Math.random()-0.5)*1.6,ey+0.2,H.z-fz*1.6+rz*(Math.random()-0.5)*1.6,(Math.random()-0.5)*2,1.5,(Math.random()-0.5)*2,1.0,0.35,0.5,0.25); }
-  updateParticles(partSmoke,dt,-0.6,f=>[0.8*f+0.1,0.8*f+0.1,0.8*f+0.1]); updateParticles(partSpark,dt,12,f=>[f,f*0.7,f*0.25]);
+  updateParticles(partSmoke,dt,-0.6,f=>[0.55*f+0.05,0.56*f+0.05,0.58*f+0.05]); updateParticles(partSpark,dt,12,f=>[f,f*0.7,f*0.25]);
   // sun/clouds drift
   skyMesh.children.forEach(c=>{ if(c.userData.cloud) c.position.x+=dt*4; });
   updateSunRays();
