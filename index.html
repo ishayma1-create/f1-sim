@@ -1355,11 +1355,13 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) audioWak
 // ---------- cockpit instruments (child of camera) ----------
 let cockpit=null, wheelCanvas=null, wheelCtx=null, wheelTex=null, ledMeshes=[];
 function buildCockpit(){ if(cockpit) camera.remove(cockpit); cockpit=new THREE.Group(); const tm=TEAMS[CFG.team%TEAMS.length];
-  const tilt=new THREE.Group(); tilt.position.set(0,-0.062,-0.46); tilt.rotation.x=-0.42; const spin=new THREE.Group(); spin.scale.setScalar(1.08); tilt.add(spin); cockpit.userData.spin=spin;
-  const ph=(c,s)=>new THREE.MeshPhongMaterial({color:c,shininess:s||50,specular:0x444444}); const carbon=ph(0x1c1e24,70), dark=ph(0x0e0f12,30), rubber=new THREE.MeshLambertMaterial({color:0x0b0b0d}), alu=ph(0x8a8e96,90), team=ph(tm.c,60), glove=ph(0x15161a,20), suit=new THREE.MeshLambertMaterial({color:tm.c});
+  const tilt=new THREE.Group(); tilt.position.set(0,-0.055,-0.44); tilt.rotation.x=-0.40; const spin=new THREE.Group(); spin.scale.setScalar(1.06); tilt.add(spin); cockpit.userData.spin=spin;
+  const ph=(c,s)=>new THREE.MeshStandardMaterial({color:c,roughness:Math.max(0.12,1-(s||50)/130),metalness:0.18}); const carbon=ph(0x16181d,70); carbon.map=carbonTex(); carbon.roughness=0.42; carbon.metalness=0.3; const dark=ph(0x0a0b0e,30), rubber=new THREE.MeshStandardMaterial({color:0x0b0b0d,roughness:0.9,metalness:0.02}), alu=ph(0x9aa0a8,90), team=ph(tm.c,60), glove=new THREE.MeshStandardMaterial({color:0x101216,roughness:0.88,metalness:0.04}), suit=new THREE.MeshLambertMaterial({color:tm.c});
   const b=(par,w,h,d,x,y,z,m,rx,ry,rz)=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); o.position.set(x,y,z); if(rx||ry||rz) o.rotation.set(rx||0,ry||0,rz||0); par.add(o); return o; };
   // steering wheel body: rectangular carbon plate with cut grips, alu spine, paddles behind
-  b(spin,0.30,0.105,0.028,0,0,0,carbon); b(spin,0.08,0.13,0.034,0.185,-0.012,0,rubber); b(spin,0.08,0.13,0.034,-0.185,-0.012,0,rubber); b(spin,0.025,0.15,0.03,0.22,-0.015,0,carbon); b(spin,0.025,0.15,0.03,-0.22,-0.015,0,carbon);
+  const rrect=(w,hh,r)=>{ const s=new THREE.Shape(); s.moveTo(-w/2+r,-hh/2); s.lineTo(w/2-r,-hh/2); s.quadraticCurveTo(w/2,-hh/2,w/2,-hh/2+r); s.lineTo(w/2,hh/2-r); s.quadraticCurveTo(w/2,hh/2,w/2-r,hh/2); s.lineTo(-w/2+r,hh/2); s.quadraticCurveTo(-w/2,hh/2,-w/2,hh/2-r); s.lineTo(-w/2,-hh/2+r); s.quadraticCurveTo(-w/2,-hh/2,-w/2+r,-hh/2); return s; };
+ const plate=new THREE.Mesh(new THREE.ExtrudeGeometry(rrect(0.30,0.115,0.03),{depth:0.026,bevelEnabled:true,bevelSize:0.007,bevelThickness:0.006,bevelSegments:3,curveSegments:8}),carbon); plate.position.z=-0.014; spin.add(plate);
+ for(const sx of [-1,1]){ const gp=new THREE.Mesh(new THREE.CylinderGeometry(0.031,0.031,0.135,16),rubber); gp.position.set(0.185*sx,-0.012,0.002); spin.add(gp); }
   b(spin,0.30,0.012,0.03,0,0.058,0,alu); b(spin,0.30,0.012,0.03,0,-0.058,0,alu); b(spin,0.02,0.1,0.016,0,0,-0.02,alu);
   b(spin,0.014,0.075,0.05,0.115,0.02,-0.04,alu,0.25); b(spin,0.014,0.075,0.05,-0.115,0.02,-0.04,alu,0.25); b(spin,0.045,0.02,0.015,0.09,0.062,0.01,team); b(spin,0.045,0.02,0.015,-0.09,0.062,0.01,team);
   const btnCols=[0xff2a2a,0x2aa3ff,0xffd400,0x35e06a,0xff8a00,0xffffff,0xc050ff,0x00e5ff]; for(let k=0;k<8;k++){ const m=new THREE.Mesh(new THREE.CylinderGeometry(0.0095,0.0095,0.01,12),new THREE.MeshBasicMaterial({color:btnCols[k]})); m.rotation.x=Math.PI/2; const left=k<4; m.position.set((left?-0.165:0.12)+(k%2)*0.035,(k%4<2?0.03:-0.03),0.019); spin.add(m); }
@@ -1370,13 +1372,13 @@ function buildCockpit(){ if(cockpit) camera.remove(cockpit); cockpit=new THREE.G
   wheelCanvas=mkCanvas(256,128); wheelCtx=wheelCanvas.getContext('2d'); wheelTex=new THREE.CanvasTexture(wheelCanvas); const scr=new THREE.Mesh(new THREE.PlaneGeometry(0.15,0.075),new THREE.MeshBasicMaterial({map:wheelTex})); scr.position.set(0,-0.002,0.0175); spin.add(scr); b(spin,0.16,0.085,0.004,0,-0.002,0.0142,dark);
   ledMeshes=[]; for(let k=0;k<15;k++){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.0085,0.007,0.004),new THREE.MeshBasicMaterial({color:0x151515})); m.position.set(-0.07+k*0.01,0.043,0.0165); spin.add(m); ledMeshes.push(m); }
   // static cockpit surround visible at the edges of the view (padded sides, dash cowl, mirrors)
-  const pad=ph(0x23262c,20), cowl=ph(0x191b20,45), trim=ph(0x2d3038,35);
- const cowlM=b(cockpit,0.64,0.05,0.36,0,-0.178,-0.30,cowl,-0.36);
- const colM=b(cockpit,0.12,0.09,0.34,0,-0.152,-0.38,dark,-0.28);
- b(cockpit,0.055,0.11,0.95,0.29,-0.19,-0.48,pad); b(cockpit,0.055,0.11,0.95,-0.29,-0.19,-0.48,pad);
- b(cockpit,0.05,0.09,0.62,0.335,-0.02,-0.34,trim,0,0,0.12); b(cockpit,0.05,0.09,0.62,-0.335,-0.02,-0.34,trim,0,0,-0.12);
+  const pad=ph(0x1b1e24,20), cowl=ph(0x15171c,45), trim=ph(0x24272e,35);
+ b(cockpit,0.46,0.045,0.26,0,-0.205,-0.42,cowl,-0.32);
+ b(cockpit,0.10,0.075,0.28,0,-0.155,-0.36,dark,-0.26);
+ b(cockpit,0.05,0.13,0.90,0.275,-0.185,-0.45,pad); b(cockpit,0.05,0.13,0.90,-0.275,-0.185,-0.45,pad);
+ b(cockpit,0.42,0.03,0.05,0,-0.185,-0.30,trim,-0.30);
   
-  cockpit.add(tilt); camera.add(cockpit); cockpit.visible=false; }
+  toLinear(cockpit); cockpit.add(tilt); camera.add(cockpit); cockpit.visible=false; }
 function updateWheelScreen(H,R){ if(!wheelCtx) return; const c=wheelCtx; c.fillStyle='#04070b'; c.fillRect(0,0,256,128); c.textAlign='center'; c.fillStyle='#fff'; c.font='bold 70px Arial'; c.fillText(H.gear,64,82); c.font='bold 26px Arial'; c.fillStyle='#8fd3ff'; c.fillText(Math.round(H.speedKmh)+'',190,48); c.font='13px Arial'; c.fillStyle='#778'; c.fillText('KM/H',190,64);
   c.fillStyle=H.drsOpen?'#22e07a':(H.drsAvail?'#ffd400':'#444'); c.font='bold 16px Arial'; c.fillText('DRS',190,92); const dl=R.delta; c.font='bold 20px Arial'; c.fillStyle=dl==null?'#999':(dl<0?'#3df08a':'#ff5252'); c.fillText(dl==null?'--':(dl>0?'+':'')+dl.toFixed(2),190,118); c.fillStyle='#f33'; c.font='12px Arial'; c.fillText('L'+Math.min(H.lapsDone+1,R.totalLaps<900?R.totalLaps:H.lapsDone+1),64,112); wheelTex.needsUpdate=true; }
 function applyCamVis(){ const H=RACE.H; const o=carObjs[0]; if(!o) return; const cp=camMode===2; document.body.classList.toggle('cp',cp); o.body.visible=!cp&&camMode!==3; o.fbody.visible=cp||camMode===3; if(cockpit) cockpit.visible=cp; o.wheels.forEach(w=>{ w.piv.visible=true; }); camera.near=cp?0.12:(camMode===3?0.2:0.3); camera.updateProjectionMatrix(); }
