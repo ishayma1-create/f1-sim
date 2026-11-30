@@ -1299,7 +1299,6 @@ function audioInit(){ if(AUD.ctx) return; try{
 function beep(f,d,v){ if(!AUD.ctx) return; const C=AUD.ctx, o=C.createOscillator(), g=C.createGain(); o.type='square'; o.frequency.value=f; g.gain.value=v||0.08; o.connect(g); g.connect(AUD.master); o.start(); g.gain.setTargetAtTime(0,C.currentTime+d,0.02); o.stop(C.currentTime+d+0.15); }
 function thump(v){ if(!AUD.ctx) return; const C=AUD.ctx, s=C.createBufferSource(); s.buffer=AUD.nb; const f=C.createBiquadFilter(); f.type='lowpass'; f.frequency.value=380; const g=C.createGain(); g.gain.value=Math.min(1,v); s.connect(f); f.connect(g); g.connect(AUD.master); s.start(); g.gain.setTargetAtTime(0,C.currentTime+0.05,0.12); s.stop(C.currentTime+0.7); }
 function crackle(v){ if(!AUD.ctx) return; const C=AUD.ctx, s=C.createBufferSource(); s.buffer=AUD.nb; s.playbackRate.value=0.7+Math.random()*0.8; const f=C.createBiquadFilter(); f.type='bandpass'; f.frequency.value=700+Math.random()*1500; f.Q.value=1.2; const g=C.createGain(); g.gain.value=v; s.connect(f); f.connect(g); g.connect(AUD.master); s.start(0,Math.random()); g.gain.setTargetAtTime(0,C.currentTime+0.012,0.02); s.stop(C.currentTime+0.12); }
-function whoosh(v,px){ if(!AUD.ctx||!AUD.master) return; const C=AUD.ctx; if(!AUD.wnb){ const b=C.createBuffer(1,C.sampleRate,C.sampleRate), d=b.getChannelData(0); for(let k=0;k<d.length;k++) d[k]=Math.random()*2-1; AUD.wnb=b; } const s=C.createBufferSource(); s.buffer=AUD.wnb; const f=C.createBiquadFilter(); f.type='bandpass'; f.Q.value=0.9; f.frequency.setValueAtTime(2400,C.currentTime); f.frequency.exponentialRampToValueAtTime(380,C.currentTime+0.7); const g=C.createGain(); g.gain.setValueAtTime(0.0001,C.currentTime); g.gain.exponentialRampToValueAtTime(Math.max(0.001,v),C.currentTime+0.12); g.gain.exponentialRampToValueAtTime(0.0001,C.currentTime+0.8); s.connect(f); f.connect(g); let out=g; try{ const p=C.createStereoPanner(); p.pan.setValueAtTime(Math.max(-1,Math.min(1,px/6)),C.currentTime); p.pan.linearRampToValueAtTime(Math.max(-1,Math.min(1,-px/6)),C.currentTime+0.7); g.connect(p); out=p; }catch(e){} out.connect(AUD.master); s.start(0); s.stop(C.currentTime+0.9); }
 function audioUpdate(H,rival,dt,cam){ if(!AUD.ctx) return; AUD.acc=(AUD.acc||0)+dt; if(AUD.acc<(MOBILE?0.05:0.033)) return; AUD.acc=0; const cock=cam===2;
   if(AUD.lastThr>0.6&&H.thr<0.2&&H.rpm>8500&&H.u>20){ const n=MOBILE?1:2+Math.floor(Math.random()*4); for(let k=0;k<n;k++){ if(MOBILE) crackle(0.26+Math.random()*0.14); else setTimeout(()=>crackle(0.22+Math.random()*0.2),k*55+Math.random()*40); } }
   if(AUD.lastGear&&H.gear!==AUD.lastGear&&H.u>8) crackle(0.28);
@@ -1333,7 +1332,7 @@ function audioUpdate(H,rival,dt,cam){ if(!AUD.ctx) return; AUD.acc=(AUD.acc||0)+
   const sq=Math.max(0,sl-0.05)*(H.surf==='grass'?0.35:1)+(H.lockF?0.5:0)+(H.spin?0.28:0);
   AUD.tyre.g.gain.setTargetAtTime(Math.min(0.30,sq*0.85),t,0.04); AUD.tyre.f.frequency.setTargetAtTime(1200+sq*1700+sp*2,t,0.05);
   AUD.tyre2.g.gain.setTargetAtTime(Math.min(0.11,sq*0.38),t,0.05); AUD.tyre2.f.frequency.setTargetAtTime(2400+sq*2400,t,0.05);
-  AUD.wind.g.gain.setTargetAtTime(Math.min(cock?0.27:0.19,sp/95*(cock?0.25:0.18)),t,0.1); AUD.wind.f.frequency.setTargetAtTime(260+sp*7,t,0.1);
+  AUD.wind.g.gain.setTargetAtTime(Math.min(0.19,sp/95*0.18),t,0.1); AUD.wind.f.frequency.setTargetAtTime(260+sp*7,t,0.1);
   AUD.rumble.g.gain.setTargetAtTime((H.surf==='kerb'||H.surf==='grass'||H.surf==='paved')?Math.min(0.36,sp/60*0.36):0,t,0.04);
   AUD.rumble.f.frequency.setTargetAtTime(H.surf==='kerb'?150:85,t,0.05);
   AUD.brake.g.gain.setTargetAtTime(Math.min(0.09,(H.brk||0)*Math.min(1,sp/45)*0.09),t,0.05); AUD.brake.f.frequency.setTargetAtTime(4000+sp*13,t,0.08);
@@ -1341,7 +1340,6 @@ function audioUpdate(H,rival,dt,cam){ if(!AUD.ctx) return; AUD.acc=(AUD.acc||0)+
   AUD.drive.frequency.setTargetAtTime(f0*(H.gear?1/(1+H.gear*0.16):1)*3.2,t,0.06);
   AUD.driveG.gain.setTargetAtTime(Math.min(0.011,sp/300*0.011),t,0.08);
   if(AUD.wet) AUD.wet.gain.setTargetAtTime(cock?0.05:0.16,t,0.2);
-  if(rival&&rival.dist<14&&Math.abs(rival.rel)>6&&(t-(AUD.pbT||0))>1.4){ AUD.pbT=t; try{ whoosh(Math.min(0.5,Math.abs(rival.rel)/60),rival.px||0); }catch(e){} }
   if(rival){ const g=Math.max(0,1-rival.dist/180); const dop=1+Math.max(-0.16,Math.min(0.16,(rival.rel||0)/400));
     AUD.rg.gain.setTargetAtTime(g*g*0.09,t,0.1); AUD.ro.frequency.setTargetAtTime((rival.rpm/60*3)*dop,t,0.06);
     AUD.rf.frequency.setTargetAtTime(700+g*1400,t,0.1); AUD.rn.g.gain.setTargetAtTime(g*g*0.03,t,0.1);
@@ -1376,28 +1374,16 @@ function buildCockpit(){ if(cockpit) camera.remove(cockpit); cockpit=new THREE.G
 function updateWheelScreen(H,R){ if(!wheelCtx) return; const c=wheelCtx; c.fillStyle='#04070b'; c.fillRect(0,0,256,128); c.textAlign='center'; c.fillStyle='#fff'; c.font='bold 70px Arial'; c.fillText(H.gear,64,82); c.font='bold 26px Arial'; c.fillStyle='#8fd3ff'; c.fillText(Math.round(H.speedKmh)+'',190,48); c.font='13px Arial'; c.fillStyle='#778'; c.fillText('KM/H',190,64);
   c.fillStyle=H.drsOpen?'#22e07a':(H.drsAvail?'#ffd400':'#444'); c.font='bold 16px Arial'; c.fillText('DRS',190,92); const dl=R.delta; c.font='bold 20px Arial'; c.fillStyle=dl==null?'#999':(dl<0?'#3df08a':'#ff5252'); c.fillText(dl==null?'--':(dl>0?'+':'')+dl.toFixed(2),190,118); c.fillStyle='#f33'; c.font='12px Arial'; c.fillText('L'+Math.min(H.lapsDone+1,R.totalLaps<900?R.totalLaps:H.lapsDone+1),64,112); wheelTex.needsUpdate=true; }
 function applyCamVis(){ const H=RACE.H; const o=carObjs[0]; if(!o) return; const cp=camMode===2; document.body.classList.toggle('cp',cp); o.body.visible=!cp&&camMode!==3; o.fbody.visible=cp||camMode===3; if(cockpit) cockpit.visible=cp; o.wheels.forEach(w=>{ w.piv.visible=true; }); camera.near=cp?0.12:(camMode===3?0.2:0.3); camera.updateProjectionMatrix(); }
-function CLAMPG(v,a,b){ return v<a?a:(v>b?b:v); }
-// --- haptics: phone vibration (Android) + gamepad rumble ---
-const HAP={last:0,surf:'',lock:false,gear:0};
-function haptic(ms,strong,weak){ const now=performance.now(); if(CFG.haptics===false||now-HAP.last<ms*0.8) return; HAP.last=now; try{ if(navigator.vibrate&&(('ontouchstart' in window)||navigator.maxTouchPoints>0)) navigator.vibrate(ms); }catch(e){} try{ const gps=navigator.getGamepads?navigator.getGamepads():[]; for(const g of gps){ if(g&&g.connected&&g.vibrationActuator&&g.vibrationActuator.playEffect){ g.vibrationActuator.playEffect('dual-rumble',{duration:ms,strongMagnitude:strong,weakMagnitude:weak}).catch(()=>{}); break; } } }catch(e){} }
-function hapticUpdate(H){ if(!running||paused) return; const sp=Math.max(0,H.u); const s=H.surf||''; if(s!==HAP.surf){ if(s==='kerb'&&sp>8) haptic(45,0.35,0.8); else if(s==='grass'&&sp>8) haptic(90,0.7,0.5); HAP.surf=s; } else if(s==='kerb'&&sp>8) haptic(30,0.25,0.7); else if(s==='grass'&&sp>10) haptic(60,0.6,0.4);
-  if((H.impact||0)>4) { haptic(Math.min(260,60+H.impact*12),1,1); }
-  if(H.lockF&&!HAP.lock&&sp>10) haptic(70,0.5,0.9); HAP.lock=!!H.lockF; if(H.gear&&HAP.gear&&H.gear!==HAP.gear&&sp>5) haptic(22,0.3,0.15); HAP.gear=H.gear; }
-window.addEventListener('keydown',e=>{ if(e.code==='KeyG'&&!e.repeat){ CFG.gcam=CFG.gcam===false; try{ saveCfg(); }catch(_){} if(typeof raceMsg==='function') raceMsg(CFG.gcam!==false?'תחושת כוחות G: פועלת':'תחושת כוחות G: כבויה',1400); } });
 function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const sp=Math.max(0,H.u); const ey=H.elev||0; const fx=Math.sin(H.psi), fz=-Math.cos(H.psi), rx=Math.cos(H.psi), rz=Math.sin(H.psi);
   let dy=H.psi-camYaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; camYaw+=dy*(1-Math.exp(-dt*(camMode===1?3.2:5.5)));
   const shake=(H.surf==='kerb'?0.03:0)+(H.surf==='grass'?0.05:0)+Math.min(0.06,H.impact*0.01); camShake=Math.max(shake,camShake*Math.exp(-dt*5)); H.impact*=Math.exp(-dt*3);
   const sh=()=>(Math.random()-0.5)*camShake*(0.4+sp/60);
-  const GC=window.__GC||(window.__GC={gx:0,gy:0,vx:0,vy:0,t:0}); const gOn=CFG.gcam!==false; const kS=38, cD=9.5, tx=gOn?CLAMPG(H.ax||0,-55,55):0, ty=gOn?CLAMPG(H.ay||0,-60,60):0;
-  GC.vx+=((tx-GC.gx)*kS-GC.vx*cD)*dt; GC.gx+=GC.vx*dt; GC.vy+=((ty-GC.gy)*kS-GC.vy*cD)*dt; GC.gy+=GC.vy*dt; GC.t+=dt; const gx=GC.gx, gy=GC.gy;
-  const buzz=gOn?Math.min(1,Math.max(0,(sp-40)/50)):0; const bz=(Math.sin(GC.t*47)*0.6+Math.sin(GC.t*83+1.3)*0.4)*buzz;
-  let fov=70+Math.min(14,sp*0.13)+Math.max(0,gx)*0.12;
-  if(camMode===0||camMode===1){ const dist=(camMode===0?7.4+sp*0.012:13)+(camMode===0?CLAMPG(gx*0.03,-0.9,1.1):0), hh=(camMode===0?2.35:5.6)+(camMode===0?CLAMPG(-gx*0.006,-0.15,0.25):0); const cy=camYaw; const lat=camMode===0?CLAMPG(gy*0.028,-1.2,1.2):0; const px=H.x-Math.sin(cy)*dist+Math.cos(cy)*lat, pz=H.z+Math.cos(cy)*dist+Math.sin(cy)*lat; camera.position.set(px+sh(),hh+ey+sh()+bz*0.012,pz); const lx=H.x+Math.sin(cy)*9, lz=H.z-Math.cos(cy)*9; camera.up.set(0,1,0); camera.lookAt(lx,ey+(camMode===0?0.9:0.4)+Math.max(0,(H.slopeV||0))*6,lz); if(camMode===0) camera.rotateZ(CLAMPG(-gy*0.0016,-0.07,0.07)); fov=camMode===0?fov:56; }
-  else if(camMode===2){ const lg=CLAMPG(-gy*0.0042,-0.2,0.2), fw=CLAMPG(gx*0.0028,-0.13,0.1), pitch=CLAMPG(gx*0.0019,-0.09,0.07); const ex=H.x-fx*fw+rx*lg, ez=H.z-fz*fw+rz*lg; camera.position.set(ex,ey+0.92+sh()*0.5+bz*0.004,ez); camera.rotation.set(pitch+Math.atan(H.slopeV||0)*0.9+sh()*0.01+bz*0.0016,-H.psi-H.r*0.012+CLAMPG(gy*0.0009,-0.05,0.05),CLAMPG(-gy*0.0013,-0.07,0.07),'YXZ'); fov=84+Math.min(8,sp*0.07)+Math.max(0,gx)*0.08; }
+  let fov=70+Math.min(14,sp*0.13);
+  if(camMode===0||camMode===1){ const dist=camMode===0?7.4+sp*0.012:13, hh=camMode===0?2.35:5.6; const cy=camYaw; const px=H.x-Math.sin(cy)*dist, pz=H.z+Math.cos(cy)*dist; camera.position.set(px+sh(),hh+ey+sh(),pz); const lx=H.x+Math.sin(cy)*9, lz=H.z-Math.cos(cy)*9; camera.up.set(0,1,0); camera.lookAt(lx,ey+(camMode===0?0.9:0.4)+Math.max(0,(H.slopeV||0))*6,lz); fov=camMode===0?fov:56; }
+  else if(camMode===2){ const lg=-H.ay*0.0022, pitch=H.ax*0.0012; const ex=H.x+fx*0.0+rx*lg, ez=H.z+fz*0.0+rz*lg; camera.position.set(ex,ey+0.92+sh()*0.5,ez); camera.rotation.set(pitch+Math.atan(H.slopeV||0)*0.9+sh()*0.01,-H.psi-H.r*0.012,-H.ay*0.0007,'YXZ'); fov=84+Math.min(8,sp*0.07); }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
   if(Math.abs(camera.fov-fov)>0.3){ camera.fov+=(fov-camera.fov)*Math.min(1,dt*4); camera.updateProjectionMatrix(); }
   if(cockpit&&camMode===2){ const spn=cockpit.userData.spin; spn.rotation.z=-H.steer/0.34*1.5; }
-  try{ hapticUpdate(H); }catch(e){}
   skyMesh.position.copy(camera.position); skyMesh.position.y=0; }
 // ---------- HUD ----------
 function buildHUD(){
