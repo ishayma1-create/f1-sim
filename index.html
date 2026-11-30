@@ -1029,8 +1029,8 @@ function buildWorld(T){
     const cv=mkCanvas(64,4), cx=cv.getContext('2d'); const gr=cx.createLinearGradient(0,0,64,0); gr.addColorStop(0,'rgba(0,0,0,0)'); gr.addColorStop(0.3,'rgba(0,0,0,0.30)'); gr.addColorStop(0.7,'rgba(0,0,0,0.30)'); gr.addColorStop(1,'rgba(0,0,0,0)'); cx.fillStyle=gr; cx.fillRect(0,0,64,4);
     const rd=(i)=>Math.max(-hw*0.5,Math.min(hw*0.5,sk[i]*420)); const rm=new THREE.MeshBasicMaterial({map:mkTex(cv),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,side:THREE.DoubleSide});
     wg.add(new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,rd(i)-1.7,0.09),i=>pointAt(T,i,rd(i)+1.7,0.09),null,i=>!pitS(i),1000,true),rm)); }
-  if(CFG.line!==false){ try{ const RL=buildRaceLine(T,hw); const lm=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.72,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6});
-    const lmesh=new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,RL.d[i]-0.5,0.11),i=>pointAt(T,i,RL.d[i]+0.5,0.11),i=>RL.col[i],i=>!pitS(i)),lm); lmesh.renderOrder=3; wg.add(lmesh); window.__LINE=lmesh; }catch(e){ window.__LINE=null; } }
+  if(CFG.line!==false){ try{ const RL=buildRaceLine(T,hw); const lm=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.4,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6});
+    const lmesh=new THREE.Mesh(stripGeo(T,i=>pointAt(T,i,RL.d[i]-0.22,0.11),i=>pointAt(T,i,RL.d[i]+0.22,0.11),i=>RL.col[i],i=>!pitS(i)),lm); lmesh.renderOrder=3; wg.add(lmesh); window.__LINE=lmesh; }catch(e){ window.__LINE=null; } }
   // walls (tyre barriers / armco) + advertising
   const wallMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.55,metalness:0.1,envMapIntensity:0.7,side:THREE.DoubleSide});
   const ad=[[0.9,0.1,0.1],[0.1,0.3,0.8],[0.95,0.95,0.95],[0.1,0.1,0.12],[0.95,0.75,0.1],[0.05,0.55,0.35]];
