@@ -1477,7 +1477,7 @@ ASSET.apply=function(){
     const swap=(oldMat,nm)=>{ scene.traverse(o=>{ if(o.material===oldMat) o.material=nm; }); };
     const am=ASSET.mats.asphalt; if(am&&T.asphalt_map&&!am.userData.real){ const a=M.asphalt||{}, rep=ASSET.mats.asphaltTex?ASSET.mats.asphaltTex.repeat:{x:1,y:1};
       const nm=new THREE.MeshStandardMaterial({map:T.asphalt_map,normalMap:T.asphalt_normal||null,roughnessMap:T.asphalt_rough||null,roughness:a.roughness!==undefined?a.roughness:1,metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide});
-      for(const k of ['asphalt_map','asphalt_normal','asphalt_rough']) if(T[k]) T[k].repeat.set(rep.x*(a.rx||1),rep.y*(a.ry||1)); nm.userData.real=true; swap(am,nm); ASSET.mats.asphalt=nm; }
+      for(const k of ['asphalt_map','asphalt_normal','asphalt_rough']) if(T[k]){ T[k].wrapS=T[k].wrapT=THREE.MirroredRepeatWrapping; T[k].repeat.set(1,0.5); T[k].anisotropy=16; T[k].needsUpdate=true; } nm.userData.real=true; swap(am,nm); ASSET.mats.asphalt=nm; }
     const gm=ASSET.mats.grass; if(gm&&T.grass_map&&!gm.userData.real){ const g=M.grass||{};
       const nm=new THREE.MeshStandardMaterial({map:T.grass_map,normalMap:T.grass_normal||null,roughnessMap:T.grass_rough||null,roughness:1,metalness:0,side:THREE.DoubleSide});
       for(const k of ['grass_map','grass_normal','grass_rough']) if(T[k]) T[k].repeat.set(g.rx||1,g.ry||1); nm.userData.real=true; swap(gm,nm); ASSET.mats.grass=nm; }
