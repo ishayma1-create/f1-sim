@@ -1371,7 +1371,22 @@ function buildCockpit(){ if(cockpit) camera.remove(cockpit); cockpit=new THREE.G
   const btnCols=[0xff2a2a,0x2aa3ff,0xffd400,0x35e06a,0xff8a00,0xffffff,0xc050ff,0x00e5ff]; for(let k=0;k<8;k++){ const m=new THREE.Mesh(new THREE.CylinderGeometry(0.0095,0.0095,0.01,12),new THREE.MeshBasicMaterial({color:btnCols[k]})); m.rotation.x=Math.PI/2; const left=k<4; m.position.set((left?-0.165:0.12)+(k%2)*0.035,(k%4<2?0.03:-0.03),0.019); spin.add(m); }
 for(const sx of [-1,1]){ const dial=new THREE.Mesh(new THREE.CylinderGeometry(0.014,0.016,0.014,14),ph(0x2b2e35,40)); dial.rotation.x=Math.PI/2; dial.position.set(0.108*sx,-0.028,0.022); spin.add(dial); b(spin,0.004,0.012,0.004,0.108*sx,-0.016,0.03,team); }
   // gloved hands wrapped around the grips + wrists
-  for(const sx of [-1,1]){ b(spin,0.062,0.1,0.07,0.205*sx,-0.015,0.012,glove); for(let f=0;f<4;f++) b(spin,0.012,0.022,0.045,0.19*sx,0.03-f*0.025,0.04,glove,0,0,0); b(spin,0.04,0.03,0.04,0.235*sx,0.035,0.02,glove); b(spin,0.045,0.06,0.07,0.215*sx,-0.07,0.06,ph(0x1b1d22,10)); }
+  { const gAcc=new THREE.MeshStandardMaterial({color:tm.c,roughness:0.6,metalness:0.05}), palm=new THREE.MeshStandardMaterial({color:0x2a2d33,roughness:0.95,metalness:0});
+    const mesh=(geo,m,x,y,z,rx,ry,rz,sx2,sy2,sz2)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); o.rotation.set(rx||0,ry||0,rz||0); if(sx2) o.scale.set(sx2,sy2,sz2); spin.add(o); return o; };
+    const limb=(a,c,r0,r1,m)=>{ const va=new THREE.Vector3(...a), vb=new THREE.Vector3(...c), d=vb.clone().sub(va); const o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,d.length(),14,1),m); o.position.copy(va).add(vb).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); spin.add(o); return o; };
+    const knuckle=new THREE.SphereGeometry(1,14,10);
+    for(const sx of [-1,1]){ const gx=0.185*sx;
+      // back of the hand: a rounded shell over the outside of the grip, with a team-coloured strap
+      mesh(knuckle,glove,gx+0.016*sx,-0.004,-0.004,0,0,0.12*sx,0.034,0.062,0.036);
+      mesh(knuckle,gAcc,gx+0.03*sx,-0.004,-0.006,0,0,0.12*sx,0.012,0.05,0.026);
+      // four fingers curled around the front of the grip (torus arcs), each a little smaller toward the pinky
+      for(let f=0;f<4;f++){ const tr=0.0335-f*0.0012, tb=0.0105-f*0.0006; const fg=mesh(new THREE.TorusGeometry(tr,tb,8,16,Math.PI*1.05),glove,gx,0.038-f*0.0215,0.002,Math.PI/2,0,0); fg.rotation.z=sx>0?-0.08:Math.PI*1.08; mesh(knuckle,palm,gx-0.03*sx,0.038-f*0.0215,0.022,0,0,0,0.009,0.0095,0.009); }
+      // thumb resting on the face of the wheel next to the rotary dial
+      limb([gx-0.012*sx,0.03,0.022],[gx-0.042*sx,0.044,0.034],0.012,0.0105,glove); limb([gx-0.042*sx,0.044,0.034],[gx-0.062*sx,0.05,0.036],0.0105,0.009,glove); mesh(knuckle,glove,gx-0.064*sx,0.05,0.036,0,0,0,0.0095,0.0095,0.0095);
+      // cuff, velcro strap and race-suit sleeve running back toward the driver
+      limb([gx+0.012*sx,-0.06,0.012],[gx+0.02*sx,-0.1,0.05],0.034,0.032,glove); limb([gx+0.014*sx,-0.072,0.022],[gx+0.017*sx,-0.084,0.034],0.0355,0.0355,gAcc);
+      limb([gx+0.02*sx,-0.1,0.05],[gx+0.05*sx,-0.2,0.2],0.042,0.038,suit); }
+  }
   // LED row & display (canvas)
 // LED row & display (canvas) — sits proud of the plate face so it is never buried in it
  wheelCanvas=mkCanvas(320,128); wheelCtx=wheelCanvas.getContext('2d'); wheelTex=new THREE.CanvasTexture(wheelCanvas); const scr=new THREE.Mesh(new THREE.PlaneGeometry(0.19,0.076),new THREE.MeshBasicMaterial({map:wheelTex,toneMapped:false})); scr.position.set(0,-0.001,0.0305); spin.add(scr); b(spin,0.202,0.086,0.006,0,-0.001,0.0262,dark);
@@ -1410,13 +1425,14 @@ function headUpdate(H,dt,sp){ const h=HEAD; if(h.reset){ for(const k of ['x','y'
   // targets: lateral G pushes the head to the outside and rolls it; braking throws it forward and down; eyes lead into the corner
   const tx=cl(-ay*0.0032,0.045), tz=cl(-ax*0.0026,0.05), tr=cl(ay*0.0008,0.035), tp=cl(ax*0.0011,0.04), tw=cl(-(H.steer||0)*0.35,0.08);
   // spring-damper (neck): w=13 rad/s, zeta=0.6 — about 0.1 s lag, small overshoot when the load changes
-  const w=13, z2=2*0.6*w, n=dt>0.025?2:1, st=dt/n;
-  for(let i=0;i<n;i++){ h.vx+=((tx-h.x)*w*w-z2*h.vx)*st; h.x+=h.vx*st; h.vz+=((tz-h.z)*w*w-z2*h.vz)*st; h.z+=h.vz*st; h.vy+=((0-h.y)*w*w-z2*h.vy)*st; h.y+=h.vy*st;
+  // surface roughness: kerbs and grass jiggle the vertical target (bounded), a new impact gives one jolt
+  const rough=(H.surf==='kerb'&&sp>5?0.012*Math.min(1,sp/40):0)+(H.surf==='grass'&&sp>3?0.018*Math.min(1,sp/30):0), ty=(Math.random()-0.5)*rough;
+  const imp=H.impact||0; if(imp>(h.lastImp||0)+0.5) h.vy-=Math.min(0.35,imp*0.04); h.lastImp=imp;
+  const w=13, z2=2*0.6*w, n=Math.max(1,Math.ceil(dt/0.0125)), st=dt/n;
+  for(let i=0;i<n;i++){ h.vx+=((tx-h.x)*w*w-z2*h.vx)*st; h.x+=h.vx*st; h.vz+=((tz-h.z)*w*w-z2*h.vz)*st; h.z+=h.vz*st; h.vy+=((ty-h.y)*w*w-z2*h.vy)*st; h.y+=h.vy*st;
     h.vr+=((tr-h.roll)*w*w-z2*h.vr)*st; h.roll+=h.vr*st; h.vp+=((tp-h.pitch)*w*w-z2*h.vp)*st; h.pitch+=h.vp*st; h.vw+=((tw-h.yaw)*6*6-2*0.9*6*h.vw)*st; h.yaw+=h.vw*st; }
-  // kerb / grass / impact kicks go into the vertical spring so they decay naturally
-  if(H.surf==='kerb'&&sp>5) h.vy+=(Math.random()-0.5)*0.9*dt*Math.min(1,sp/40)*60;
-  if(H.surf==='grass'&&sp>3) h.vy+=(Math.random()-0.5)*1.4*dt*Math.min(1,sp/30)*60;
-  if(H.impact>0.2) h.vy+=(Math.random()-0.5)*Math.min(0.6,H.impact*0.08);
+  // hard limits: the helmet can only move a few cm inside the cockpit
+  h.x=cl(h.x,0.05); h.y=cl(h.y,0.035); h.z=cl(h.z,0.055); h.roll=cl(h.roll,0.04); h.pitch=cl(h.pitch,0.045); h.yaw=cl(h.yaw,0.09);
   // engine + road vibration: a few fixed frequencies, amplitude grows with speed and rpm
   const t=performance.now()/1000, rpm=Math.max(0,((H.rpm||0)-4000)/9000), a=0.0006+0.0014*Math.min(1,sp/85)+0.0005*rpm;
   const vy=a*(0.6*Math.sin(t*2*Math.PI*11.3)+0.3*Math.sin(t*2*Math.PI*17.9+1.3)+0.2*Math.sin(t*2*Math.PI*26.1+2.1));
@@ -1433,8 +1449,10 @@ function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const
   if(camMode===0||camMode===1){ const dist=camMode===0?7.4+sp*0.012:13, hh=camMode===0?2.35:5.6; const cy=camYaw; const px=H.x-Math.sin(cy)*dist, pz=H.z+Math.cos(cy)*dist; camera.position.set(px+sh(),hh+ey+sh(),pz); const lx=H.x+Math.sin(cy)*9, lz=H.z-Math.cos(cy)*9; camera.up.set(0,1,0); camera.lookAt(lx,ey+(camMode===0?0.9:0.4)+Math.max(0,(H.slopeV||0))*6,lz); fov=camMode===0?fov:56; }
   else if(camMode===2){ const hd=headUpdate(H,dt,sp);
     // driver's eye: 0.40 m ahead of the car origin (just inside the visor), 0.87 m above the road
-    const fwd=EYE.f+hd.z, ex=H.x+fx*fwd+rx*hd.x, ez=H.z+fz*fwd+rz*hd.x;
-    camera.position.set(ex,ey+EYE.y+hd.y,ez); camera.rotation.set(EYE.pitch+hd.pitch+Math.atan(H.slopeV||0)*0.9,-H.psi+hd.yaw,hd.roll,'YXZ'); fov=cockpitFov();
+    // ride with the chassis: same pitch/roll/kerb bounce the car body gets in placeCar
+    const bp=CLAMP(H.ax,-30,30)*0.0016, br=CLAMP(H.ay,-45,45)*0.0011, kb=H.surf==='kerb'?Math.sin(R.t*70)*0.012:0, eh=EYE.y-0.07;
+    const fwd=EYE.f+hd.z-bp*eh, lat=hd.x-br*eh, ex=H.x+fx*fwd+rx*lat, ez=H.z+fz*fwd+rz*lat;
+    camera.position.set(ex,ey+kb+EYE.y+hd.y+bp*EYE.f,ez); camera.rotation.set(EYE.pitch+bp+hd.pitch+Math.atan(H.slopeV||0)*0.9,-H.psi+hd.yaw,br+hd.roll,'YXZ'); fov=cockpitFov();
     // the wheel is bolted to the car, not to the head: undo the head motion on the camera-attached cockpit
     if(cockpit){ cockpit.position.set(-hd.x,-hd.y,hd.z); cockpit.rotation.set(-hd.pitch,-hd.yaw,-hd.roll,'ZXY'); } }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
