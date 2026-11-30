@@ -1404,7 +1404,7 @@ function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const
   const sh=()=>(Math.random()-0.5)*camShake*(0.4+sp/60);
   let fov=70+Math.min(14,sp*0.13);
   if(camMode===0||camMode===1){ const dist=camMode===0?7.4+sp*0.012:13, hh=camMode===0?2.35:5.6; const cy=camYaw; const px=H.x-Math.sin(cy)*dist, pz=H.z+Math.cos(cy)*dist; camera.position.set(px+sh(),hh+ey+sh(),pz); const lx=H.x+Math.sin(cy)*9, lz=H.z-Math.cos(cy)*9; camera.up.set(0,1,0); camera.lookAt(lx,ey+(camMode===0?0.9:0.4)+Math.max(0,(H.slopeV||0))*6,lz); fov=camMode===0?fov:56; }
-  else if(camMode===2){ const lg=-H.ay*0.0022, pitch=H.ax*0.0012; const ex=H.x+fx*0.0+rx*lg, ez=H.z+fz*0.0+rz*lg; camera.position.set(ex,ey+1.0+sh()*0.5,ez); camera.rotation.set(pitch+Math.atan(H.slopeV||0)*0.9+sh()*0.01,-H.psi-H.r*0.012,-H.ay*0.0007,'YXZ'); fov=84+Math.min(8,sp*0.07); }
+  else if(camMode===2){ const lg=-H.ay*0.0022, pitch=H.ax*0.0012; const ex=H.x+fx*0.0+rx*lg, ez=H.z+fz*0.0+rz*lg; camera.position.set(ex,ey+1.14+sh()*0.5,ez); camera.rotation.set(pitch+Math.atan(H.slopeV||0)*0.9+sh()*0.01,-H.psi-H.r*0.012,-H.ay*0.0007,'YXZ'); fov=84+Math.min(8,sp*0.07); }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
   if(Math.abs(camera.fov-fov)>0.3){ camera.fov+=(fov-camera.fov)*Math.min(1,dt*4); camera.updateProjectionMatrix(); }
   if(cockpit&&camMode===2){ const spn=cockpit.userData.spin; spn.rotation.z=-H.steer/0.34*1.5; }
