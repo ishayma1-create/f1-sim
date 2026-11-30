@@ -679,7 +679,7 @@ function buildCarGeo(team){
   both({geo:new THREE.BoxGeometry(0.1,0.012,1.9),m:M4(0,0.355,-2.35,0.07),color:A});               // nose stripe
   both({geo:new THREE.BoxGeometry(0.34,0.012,0.7),m:M4(0,0.67,-1.25,-0.16),color:W});               // number panel
   // cockpit opening, padded rim and seat
-  both({geo:new THREE.BoxGeometry(0.4,0.02,0.95),m:M4(0,0.668,-0.38),color:0x08080a});
+  body.push({geo:new THREE.BoxGeometry(0.4,0.02,0.95),m:M4(0,0.668,-0.38),color:0x08080a}); // opening cover: outside views only (cockpit view sees the wheel through it)
   both(box(0.05,0.06,1.0,0.235,0.685,-0.38,CF)); both(box(0.05,0.06,1.0,-0.235,0.685,-0.38,CF)); both(box(0.44,0.06,0.05,0,0.685,-0.9,CF)); both(box(0.44,0.06,0.05,0,0.685,0.12,CF));
   // --- sidepods ---
   for(const sx of [1,-1]){ const xo=0.5*sx;
@@ -1355,7 +1355,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) audioWak
 // ---------- cockpit instruments (child of camera) ----------
 let cockpit=null, wheelCanvas=null, wheelCtx=null, wheelTex=null, ledMeshes=[];
 function buildCockpit(){ if(cockpit) camera.remove(cockpit); cockpit=new THREE.Group(); const tm=TEAMS[CFG.team%TEAMS.length];
-  const tilt=new THREE.Group(); tilt.position.set(0,-0.155,-0.46); tilt.rotation.x=-0.36; const spin=new THREE.Group(); spin.scale.setScalar(0.95); tilt.add(spin); cockpit.userData.spin=spin;
+  const tilt=new THREE.Group(); tilt.position.set(0,-0.10,-0.42); tilt.rotation.x=-0.30; const spin=new THREE.Group(); spin.scale.setScalar(0.95); tilt.add(spin); cockpit.userData.spin=spin;
   const ph=(c,s)=>new THREE.MeshStandardMaterial({color:c,roughness:Math.max(0.12,1-(s||50)/130),metalness:0.18}); const carbon=ph(0x16181d,70); carbon.map=carbonTex(); carbon.roughness=0.42; carbon.metalness=0.3; const dark=ph(0x0a0b0e,30), rubber=new THREE.MeshStandardMaterial({color:0x0b0b0d,roughness:0.9,metalness:0.02}), alu=ph(0x9aa0a8,90), team=ph(tm.c,60), glove=new THREE.MeshStandardMaterial({color:0x101216,roughness:0.88,metalness:0.04}), suit=new THREE.MeshLambertMaterial({color:tm.c});
   const b=(par,w,h,d,x,y,z,m,rx,ry,rz)=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); o.position.set(x,y,z); if(rx||ry||rz) o.rotation.set(rx||0,ry||0,rz||0); par.add(o); return o; };
   // steering wheel body: rectangular carbon plate with cut grips, alu spine, paddles behind
@@ -1383,7 +1383,7 @@ ledMeshes=[]; for(let k=0;k<15;k++){ const m=new THREE.Mesh(new THREE.BoxGeometr
 function updateWheelScreen(H,R){ if(!wheelCtx) return; const c=wheelCtx;
  c.fillStyle='#04070b'; c.fillRect(0,0,320,128);
  c.textAlign='center';
- c.fillStyle='#ffffff'; c.font='bold 76px Arial'; c.fillText(H.rev?'R':String(H.gear),56,92);
+ c.fillStyle='#ffffff'; c.font='bold 76px Arial'; c.fillText(H.rev?'R':(H.u<1&&H.gear===1&&H.thr<0.05?'N':String(H.gear)),56,92);
  c.font='bold 13px Arial'; c.fillStyle='#5b6472'; c.fillText('GEAR',56,116);
  c.fillStyle='#9fe4ff'; c.font='bold 44px Arial'; c.fillText(String(Math.round(H.speedKmh)),170,72);
  c.font='bold 13px Arial'; c.fillStyle='#5b6472'; c.fillText('KM/H',170,92);
