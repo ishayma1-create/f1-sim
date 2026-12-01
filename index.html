@@ -522,9 +522,10 @@ function updateAI(A,dt,order){
   let limit=1e9, slip=false;
   if(ahead&&A.pitState===0&&!ahead.finished){ const gap=ahead.prog-A.prog-4.8, lat=Math.abs((ahead.d||0)-A.d), va=ahead.isH?ahead.u:ahead.v;
     if(gap<45&&gap>-1){ slip=lat<2.6; if(gap<28&&A.v>va-1&&A.ovT<=0&&lat<3.2){ // pick overtaking side
-        const ad=ahead.d||0, off=A.d-ad; A.ovSide=Math.abs(off)>1.0?Math.sign(off):(((hw-2)-ad)>((hw-2)+ad)?1:-1); A.ovT=2.2; }
+        const ad=ahead.d||0, off=A.d-ad, roomR=(hw-1.2)-ad, roomL=(hw-1.1)+ad; let side=Math.abs(off)>1.0?Math.sign(off):(roomR>roomL?1:-1); if((side>0?roomR:roomL)<2.8) side=-side; /* not enough room to clear it on that side */
+        A.ovSide=side; A.ovD=CLAMP(ad+side*3.0,-hw+1.1,hw-1.2); A.ovT=2.2; }
       if(lat<2.5&&gap<16){ limit=va+Math.max(0,gap-6)*0.9; } } }
-  if(A.ovT>0){ A.ovT-=dt; dTarget=A.ovSide*(hw-2.0); }
+  if(A.ovT>0){ A.ovT-=dt; dTarget=A.ovD!==undefined?A.ovD:A.ovSide*(hw-2.0); }
   if(A.drsOpen&&inDrsZone(T,A.s)) vt=Math.min(96,vt+4.5);
   vt=Math.min(vt,limit);
   // accelerate / brake
