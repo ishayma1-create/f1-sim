@@ -1209,7 +1209,7 @@ function buildWorld(T){
   // grandstands
   const standMat=new THREE.MeshStandardMaterial({color:0x2a2f38,roughness:0.92,metalness:0.02,side:THREE.DoubleSide}), roofMat=new THREE.MeshStandardMaterial({color:0xcfd3da,roughness:0.45,metalness:0.25,side:THREE.DoubleSide}), concMat=new THREE.MeshStandardMaterial({color:0x8a8e94,roughness:0.9,metalness:0.02,side:THREE.DoubleSide});
   const addStand=(s0,len,side,tiers,dist)=>{ const i0=Math.floor(s0/T.ds), n=Math.floor(len/T.ds);
-    for(let k=0;k<n;k+=3){ const ii=i0+k; if(roomAt(T,ii,side)<wallDist(T,ii*T.ds,side)+dist+tiers*1.5+3) return; } // no room: another part of the circuit is there const idxs=[]; for(let k=0;k<n;k++) idxs.push((i0+k+N)%N); const inN=(i)=>idxs.indexOf(i)>=0; const set={}; idxs.forEach(i=>set[i]=1); const msk=(i)=>set[i]===1;
+    for(let k=0;k<n;k+=3){ const ii=i0+k; if(roomAt(T,ii,side)<wallDist(T,ii*T.ds,side)+dist+tiers*1.5+3) return; } /* no room: another part of the circuit is there */ const idxs=[]; for(let k=0;k<n;k++) idxs.push((i0+k+N)%N); const inN=(i)=>idxs.indexOf(i)>=0; const set={}; idxs.forEach(i=>set[i]=1); const msk=(i)=>set[i]===1;
     for(let t=0;t<tiers;t++){ const d0=(wallDist(T,s0,side)+dist+t*1.5)*side, y0=1.2+t*1.15; const A=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0), B=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0+1.15), C=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+(t+1)*1.5)*side,y0+1.15);
       const g1=stripGeo(T,A,B,null,msk,32,true), g2=stripGeo(T,B,C,null,msk); const m1=new THREE.Mesh(g1,standMat); wg.add(m1); wg.add(new THREE.Mesh(g2,concMat)); }
     const topY=1.2+tiers*1.15, dd=(i)=>wallDist(T,i*T.ds,side)+dist+tiers*1.5;
