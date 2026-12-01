@@ -220,6 +220,7 @@ function buildTrack(key, wearScale){
   for(let i=0;i<N;i++){ KV[i]=(SL[(i+8)%N]-SL[(i-8+N)%N])/(16*ds); }
   T.elev=E2; T.slope=SL; T.kv=KV;
   if(C.rl) raceLineFromPoints(T,C.rl,sc); else if(C.pts) raceLineRelaxed(T);
+  trackClearance(T);
   return T;
 }
 // real race line: signed lateral offset of the given polyline at every centreline sample, plus its curvature (AI speed profile)
@@ -243,6 +244,17 @@ function raceLineRelaxed(T){ const N=T.N, hw=T.width/2, lim=Math.max(1,hw-1.6), 
   for(let i=0;i<N;i++){ const a=(i-2+N)%N, b=(i+2)%N; let dp=hd[b]-hd[a]; while(dp>Math.PI) dp-=2*Math.PI; while(dp<-Math.PI) dp+=2*Math.PI; k[i]=dp/(4*T.ds); }
   for(let i=0;i<N;i++){ let a=0; for(let q=-3;q<=3;q++) a+=k[(i+q+N)%N]; ks[i]=a/7; }
   T.rlD=d; T.kAI=ks; }
+// free room on each side of the centreline before another part of the same circuit (half the gap, so both sections share it).
+// Real layouts double back on themselves (Monaco's hairpin, Montreal's hairpin, ...): walls, run-off and scenery must stop there.
+function trackClearance(T){ const N=T.N, R=new Float32Array(N).fill(1e9), L=new Float32Array(N).fill(1e9), skip=Math.ceil(150/T.ds), cell=40, grid={};
+  for(let j=0;j<N;j++){ const k=Math.floor(T.x[j]/cell)+','+Math.floor(T.z[j]/cell); (grid[k]||(grid[k]=[])).push(j); }
+  for(let i=0;i<N;i++){ const nx=Math.cos(T.psi[i]), nz=Math.sin(T.psi[i]), fx=Math.sin(T.psi[i]), fz=-Math.cos(T.psi[i]), gx=Math.floor(T.x[i]/cell), gz=Math.floor(T.z[i]/cell);
+    for(let a=-2;a<=2;a++) for(let b=-2;b<=2;b++){ const l=grid[(gx+a)+','+(gz+b)]; if(!l) continue;
+      for(const j of l){ let g=Math.abs(i-j); g=Math.min(g,N-g); if(g<skip) continue; const dx=T.x[j]-T.x[i], dz=T.z[j]-T.z[i], lat=dx*nx+dz*nz, lon=dx*fx+dz*fz;
+        if(Math.abs(lon)>Math.abs(lat)*0.6+12) continue; const half=Math.hypot(dx,dz)/2; if(lat>0){ if(half<R[i]) R[i]=half; } else { if(half<L[i]) L[i]=half; } } } }
+  const sm=(A)=>{ const o=new Float32Array(N); for(let i=0;i<N;i++){ let m=1e9; for(let q=-6;q<=6;q++) m=Math.min(m,A[(i+q+N)%N]); o[i]=m; } return o; };
+  T.clrR=sm(R); T.clrL=sm(L); }
+function roomAt(T,i,side){ if(!T.clrR) return 1e9; i=((i%T.N)+T.N)%T.N; return (side>0?T.clrR:T.clrL)[i]; }
 // what the AI speed profile is computed on: the real race line when the circuit has one, otherwise the centreline
 function aiTrack(T){ return T.kAI?{N:T.N,ds:T.ds,k:T.kAI,slope:T.slope}:T; }
 // nearest centreline sample (local search around a hint). returns {i, d (right of centre +), s}
@@ -468,7 +480,8 @@ function surfaceAt2(T,s,d){ // shared surface classifier (used by physics too)
   if(ad<hw+kerbW+paved) return {name:'paved',mu:0.86,drag:0.003};
   return {name:'grass',mu:0.40,drag:0.03};
 }
-function wallDist(T,s,d){ const hw=T.width/2; let w=hw+1.4+(T.grass?5.5:0.6)+T.wall; if(d>0&&inPitZone(T,s)) w=Math.max(w,pitWallD(T)); return w; }
+function wallDist(T,s,d){ const hw=T.width/2; let w=hw+1.4+(T.grass?5.5:0.6)+T.wall; const pit=d>0&&inPitZone(T,s); if(pit) w=Math.max(w,pitWallD(T));
+  if(T.clrR){ const c=roomAt(T,Math.floor(s/T.ds),d>0?1:-1)-0.6; if(c<w&&(!pit||c>pitLaneD(T)+2.5)) w=Math.max(hw+2.0,c); } return w; }
 
 function buildProfile(T,mu,pw){ pw=pw||1; const N=T.N,v=new Float32Array(N); const sl=T.slope||new Float32Array(N); const kq=0.5*1.2*3.7*0.97/(798+55);
   for(let i=0;i<N;i++){ const ka=Math.abs(T.k[i]); const den=ka-mu*kq; v[i]=den<=1e-6?96:Math.min(96,Math.sqrt(mu*G/den)); }
@@ -1143,14 +1156,14 @@ function buildWorld(T){
   wr(1); wr(-1);
   // trackside sponsor hoardings above the barriers
   { const pg=new THREE.PlaneGeometry(9,1.58); let bi=0; const step=Math.max(9,Math.round(52/T.ds));
-    for(const side of [1,-1]){ for(let i=0;i<N;i+=step){ if(pitS(i)) continue; const wd=wallDist(T,i*T.ds,side);
+    for(const side of [1,-1]){ for(let i=0;i<N;i+=step){ if(pitS(i)) continue; const wd=wallDist(T,i*T.ds,side); if(roomAt(T,i,side)<wd+1.5) continue;
         const p=pointAt(T,i,side*(wd-0.28),wallH+0.82); const psi=T.psi[i];
         const pl=new THREE.Mesh(pg,boardMat(bi++)); pl.position.set(p[0],p[1],p[2]);
         pl.rotation.y=side>0?-(psi+Math.PI/2):(Math.PI/2-psi); pl.castShadow=true; wg.add(pl); } } }
   // corner number boards on the outside of each corner
-  { let num=0, i=0; const th=0.0065; while(i<N){ if(Math.abs(T.k[i])>th){ let j=i, apex=i, mx=0; while(j<N&&(Math.abs(T.k[j])>th*0.7||(j+14<N&&Math.abs(T.k[j+14])>th))){ if(Math.abs(T.k[j])>mx){ mx=Math.abs(T.k[j]); apex=j; } j++; } if(j-i>6){ num++; const side=T.k[apex]>0?-1:1; const p=pointAt(T,apex,side*(wallDist(T,apex*T.ds,side)+1.0),3.4); const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:numTex(num)})); sp.position.set(p[0],p[1],p[2]); sp.scale.set(3.2,3.2,1); wg.add(sp); } i=Math.max(j,i+1); } else i++; } }
+  { let num=0, i=0; const th=0.0065; while(i<N){ if(Math.abs(T.k[i])>th){ let j=i, apex=i, mx=0; while(j<N&&(Math.abs(T.k[j])>th*0.7||(j+14<N&&Math.abs(T.k[j+14])>th))){ if(Math.abs(T.k[j])>mx){ mx=Math.abs(T.k[j]); apex=j; } j++; } if(j-i>6){ num++; const side=T.k[apex]>0?-1:1; if(roomAt(T,apex,side)<wallDist(T,apex*T.ds,side)+3){ i=j+1; continue; } const p=pointAt(T,apex,side*(wallDist(T,apex*T.ds,side)+1.0),3.4); const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:numTex(num)})); sp.position.set(p[0],p[1],p[2]); sp.scale.set(3.2,3.2,1); wg.add(sp); } i=Math.max(j,i+1); } else i++; } }
   // marshal posts along the barriers
- try{ const mp=[]; const mstep=Math.max(26,Math.round(230/T.ds)); for(let i=0;i<N;i+=mstep){ for(const side of [1,-1]){ if(pitS(i)) continue; const wd=wallDist(T,i*T.ds,side), p=pointAt(T,i,side*(wd+2.4),0), psi=T.psi[i]; mp.push({geo:new THREE.BoxGeometry(1.6,0.14,1.6),m:M4(p[0],p[1]+0.07,p[2],0,-psi,0),color:0x8f939a}); mp.push({geo:new THREE.BoxGeometry(0.95,1.85,0.75),m:M4(p[0],p[1]+1.0,p[2],0,-psi,0),color:0xe2e6ea}); mp.push({geo:new THREE.BoxGeometry(1.05,0.09,0.85),m:M4(p[0],p[1]+1.95,p[2],0,-psi,0),color:0xb23b2c}); mp.push({geo:new THREE.BoxGeometry(0.05,1.05,0.05),m:M4(p[0]+0.72,p[1]+2.45,p[2],0,-psi,0),color:0x9aa0a6}); } } if(mp.length){ const mm=new THREE.Mesh(mergeParts(mp),lam(true)); mm.castShadow=true; wg.add(mm); } }catch(e){}
+ try{ const mp=[]; const mstep=Math.max(26,Math.round(230/T.ds)); for(let i=0;i<N;i+=mstep){ for(const side of [1,-1]){ if(pitS(i)) continue; const wd=wallDist(T,i*T.ds,side); if(roomAt(T,i,side)<wd+4.5) continue; const p=pointAt(T,i,side*(wd+2.4),0), psi=T.psi[i]; mp.push({geo:new THREE.BoxGeometry(1.6,0.14,1.6),m:M4(p[0],p[1]+0.07,p[2],0,-psi,0),color:0x8f939a}); mp.push({geo:new THREE.BoxGeometry(0.95,1.85,0.75),m:M4(p[0],p[1]+1.0,p[2],0,-psi,0),color:0xe2e6ea}); mp.push({geo:new THREE.BoxGeometry(1.05,0.09,0.85),m:M4(p[0],p[1]+1.95,p[2],0,-psi,0),color:0xb23b2c}); mp.push({geo:new THREE.BoxGeometry(0.05,1.05,0.05),m:M4(p[0]+0.72,p[1]+2.45,p[2],0,-psi,0),color:0x9aa0a6}); } } if(mp.length){ const mm=new THREE.Mesh(mergeParts(mp),lam(true)); mm.castShadow=true; wg.add(mm); } }catch(e){}
  // start/finish line + gantry
   const sfm=[]; for(let k=0;k<8;k++) for(let r=0;r<2;r++){ const d0=-hw+k*T.width/8, d1=d0+T.width/8; sfm.push([d0,d1,r,(k+r)%2]); }
   const sfPos=[],sfCol=[],sfIdx=[]; let q=0; const p0=trackPos(T,0,0); for(const m of sfm){ const s0=r2(m[2]*0.9-0.9), s1=s0+0.9; const a=trackPos(T,s0,m[0]),b=trackPos(T,s0,m[1]),c=trackPos(T,s1,m[0]),d=trackPos(T,s1,m[1]); const e0=elevAt(T,0)+0.075; sfPos.push(a.x,e0,a.z,b.x,e0,b.z,c.x,e0,c.z,d.x,e0,d.z); const cc=m[3]?0.95:0.06; for(let k=0;k<4;k++) sfCol.push(cc,cc,cc); sfIdx.push(q,q+1,q+2,q+1,q+3,q+2); q+=4; }
@@ -1195,7 +1208,8 @@ function buildWorld(T){
   { const pm0=new THREE.Mesh(mergeParts(pitParts),lam(true)); pm0.castShadow=true; pm0.receiveShadow=true; wg.add(pm0); }
   // grandstands
   const standMat=new THREE.MeshStandardMaterial({color:0x2a2f38,roughness:0.92,metalness:0.02,side:THREE.DoubleSide}), roofMat=new THREE.MeshStandardMaterial({color:0xcfd3da,roughness:0.45,metalness:0.25,side:THREE.DoubleSide}), concMat=new THREE.MeshStandardMaterial({color:0x8a8e94,roughness:0.9,metalness:0.02,side:THREE.DoubleSide});
-  const addStand=(s0,len,side,tiers,dist)=>{ const i0=Math.floor(s0/T.ds), n=Math.floor(len/T.ds); const idxs=[]; for(let k=0;k<n;k++) idxs.push((i0+k+N)%N); const inN=(i)=>idxs.indexOf(i)>=0; const set={}; idxs.forEach(i=>set[i]=1); const msk=(i)=>set[i]===1;
+  const addStand=(s0,len,side,tiers,dist)=>{ const i0=Math.floor(s0/T.ds), n=Math.floor(len/T.ds);
+    for(let k=0;k<n;k+=3){ const ii=i0+k; if(roomAt(T,ii,side)<wallDist(T,ii*T.ds,side)+dist+tiers*1.5+3) return; } // no room: another part of the circuit is there const idxs=[]; for(let k=0;k<n;k++) idxs.push((i0+k+N)%N); const inN=(i)=>idxs.indexOf(i)>=0; const set={}; idxs.forEach(i=>set[i]=1); const msk=(i)=>set[i]===1;
     for(let t=0;t<tiers;t++){ const d0=(wallDist(T,s0,side)+dist+t*1.5)*side, y0=1.2+t*1.15; const A=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0), B=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0+1.15), C=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+(t+1)*1.5)*side,y0+1.15);
       const g1=stripGeo(T,A,B,null,msk,32,true), g2=stripGeo(T,B,C,null,msk); const m1=new THREE.Mesh(g1,standMat); wg.add(m1); wg.add(new THREE.Mesh(g2,concMat)); }
     const topY=1.2+tiers*1.15, dd=(i)=>wallDist(T,i*T.ds,side)+dist+tiers*1.5;
@@ -1241,7 +1255,7 @@ function buildWorld(T){
     const bmesh=new THREE.Mesh(mergePartsUV(walls),new THREE.MeshStandardMaterial({map:facadeTex(),vertexColors:true,roughness:0.8,metalness:0.05})); bmesh.castShadow=true; bmesh.receiveShadow=true; wg.add(bmesh);
     const rmesh=new THREE.Mesh(mergeParts(parts),new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.9,metalness:0.02})); rmesh.castShadow=true; wg.add(rmesh);
     { const pgeo=crossGeo(9,16), ptex=palmTex(), n=320; const im=new THREE.InstancedMesh(pgeo,new THREE.MeshBasicMaterial({map:ptex,alphaTest:0.45,side:THREE.DoubleSide,fog:true}),n); let c=0; const dm=new THREE.Matrix4(), qq=new THREE.Quaternion(), ee=new THREE.Euler();
-      for(let s=0;s<Lt&&c<n;s+=17){ const i=Math.floor(s/T.ds)%N; if(pitS(i)) continue; for(const side of [1,-1]){ if(rnd()<0.3) continue; const wd=wallDist(T,s,side); const p=pointAt(T,i,side*(wd+5.6),0); const sc=0.9+rnd()*0.5; ee.set(0,rnd()*6.28,0); qq.setFromEuler(ee); dm.compose(new THREE.Vector3(p[0],terrH(p[0],p[2])-0.2,p[2]),qq,new THREE.Vector3(sc,sc,sc)); im.setMatrixAt(c++,dm); if(c>=n) break; } }
+      for(let s=0;s<Lt&&c<n;s+=17){ const i=Math.floor(s/T.ds)%N; if(pitS(i)) continue; for(const side of [1,-1]){ if(rnd()<0.3) continue; const wd=wallDist(T,s,side); if(roomAt(T,i,side)<wd+9) continue; const p=pointAt(T,i,side*(wd+5.6),0); const sc=0.9+rnd()*0.5; ee.set(0,rnd()*6.28,0); qq.setFromEuler(ee); dm.compose(new THREE.Vector3(p[0],terrH(p[0],p[2])-0.2,p[2]),qq,new THREE.Vector3(sc,sc,sc)); im.setMatrixAt(c++,dm); if(c>=n) break; } }
       im.count=c; im.instanceMatrix.needsUpdate=true; wg.add(im); }
     const wm=new THREE.Mesh(new THREE.PlaneGeometry(ext*1.4,ext*0.9),new THREE.MeshStandardMaterial({color:0x0e3d5e,roughness:0.08,metalness:0.9,normalMap:waveTex(),normalScale:new THREE.Vector2(0.4,0.4)})); wm.rotation.x=-Math.PI/2; wm.position.set(cx,-0.35,maxz+ext*0.35+90); wg.add(wm);
   } else if(Q.trees){
