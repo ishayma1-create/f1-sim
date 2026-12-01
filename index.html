@@ -118,7 +118,13 @@ const CIRCUITS={
 };
 
 // real-world centreline: closed polyline of [x,z] metres -> same shape the turtle builder produces
-function polyFromPoints(P0){ const P=P0.concat([P0[0]]); const n0=P.length; const px=P.map(p=>p[0]), pz=P.map(p=>p[1]); const cum=[0];
+// closed Catmull-Rom densification: a smooth curve through the source points instead of straight 5-10 m chords (no heading kinks)
+function smoothClosed(P0,sub){ const n=P0.length, out=[];
+  for(let i=0;i<n;i++){ const a=P0[(i-1+n)%n], b=P0[i], c=P0[(i+1)%n], d=P0[(i+2)%n];
+    for(let k=0;k<sub;k++){ const t=k/sub, t2=t*t, t3=t2*t;
+      out.push([0.5*((2*b[0])+(-a[0]+c[0])*t+(2*a[0]-5*b[0]+4*c[0]-d[0])*t2+(-a[0]+3*b[0]-3*c[0]+d[0])*t3), 0.5*((2*b[1])+(-a[1]+c[1])*t+(2*a[1]-5*b[1]+4*c[1]-d[1])*t2+(-a[1]+3*b[1]-3*c[1]+d[1])*t3)]); } }
+  return out; }
+function polyFromPoints(P1){ const P0=smoothClosed(P1,5), P=P0.concat([P0[0]]); const n0=P.length; const px=P.map(p=>p[0]), pz=P.map(p=>p[1]); const cum=[0];
   for(let i=1;i<n0;i++) cum.push(cum[i-1]+Math.hypot(px[i]-px[i-1],pz[i]-pz[i-1])); return {px:px,pz:pz,cum:cum,Lraw:cum[n0-1],n0:n0,res:0,flex:{minRatio:1,maxRatio:1,alpha:1,real:true}}; }
 function polyFromTurtle(C){
   const seg=C.seg.map(a=>a.slice());
@@ -180,8 +186,8 @@ function buildTrack(key, wearScale){
   return T;
 }
 // real race line: signed lateral offset of the given polyline at every centreline sample, plus its curvature (AI speed profile)
-function raceLineFromPoints(T,RP0,sc){ const N=T.N, M=RP0.length, RX=RP0.map(p=>p[0]*sc), RZ=RP0.map(p=>p[1]*sc), d=new Float32Array(N); let j=0;
-  for(let i=0;i<N;i++){ let best=1e18, bj=j; const R=i===0?M:40; for(let o=-R;o<=R;o++){ const q=((j+o)%M+M)%M, dx=RX[q]-T.x[i], dz=RZ[q]-T.z[i], dd=dx*dx+dz*dz; if(dd<best){ best=dd; bj=q; } } j=bj;
+function raceLineFromPoints(T,RP1,sc){ const RP0=smoothClosed(RP1,5), N=T.N, M=RP0.length, RX=RP0.map(p=>p[0]*sc), RZ=RP0.map(p=>p[1]*sc), d=new Float32Array(N); let j=0;
+  for(let i=0;i<N;i++){ let best=1e18, bj=j; const R=i===0?M:120; for(let o=-R;o<=R;o++){ const q=((j+o)%M+M)%M, dx=RX[q]-T.x[i], dz=RZ[q]-T.z[i], dd=dx*dx+dz*dz; if(dd<best){ best=dd; bj=q; } } j=bj;
     d[i]=(RX[bj]-T.x[i])*Math.cos(T.psi[i])+(RZ[bj]-T.z[i])*Math.sin(T.psi[i]); }
   const dd=new Float32Array(N); for(let i=0;i<N;i++){ let a=0; for(let q=-5;q<=5;q++) a+=d[(i+q+N)%N]; dd[i]=a/11; }
   // the source centreline is smoothed and not exactly mid-track: keep the line on the asphalt with car-width margin
