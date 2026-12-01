@@ -437,7 +437,9 @@ function raceSetup(cfg){
   H.v=0; H.sPrev=0; H.drsArmed=false; H.pitWarn=false; H.penTime=0; H.started=false; H.lapNo=1;
   R.H=H; R.ais=[]; R.cars=[H];
   DRIVERS=SEASONS[cfg.season||CFG.season||'2026']||SEASONS['2026'];
-  const nAI=cfg.mode==='race'&&!cfg.mp?TEAMS.length*2-1:0; const mus={easy:1.28,medium:1.42,hard:1.52,pro:1.62}; const muBase=mus[cfg.difficulty||'medium']||1.42;
+  const nAI=cfg.mode==='race'&&!cfg.mp?TEAMS.length*2-1:0; // AI grip calibrated on the real Monza (TUM race line) against the 2026 Italian GP: pro = pole 1:21.8, hard = fastest race lap 1:23.5, medium 1:25.5, easy 1:28.0.
+  // pro also matches the player car's own grip envelope (soft tyres, optimum temperature), so a perfect player and a 'pro' AI are equally fast.
+  const mus={easy:1.61,medium:1.87,hard:2.12,pro:2.34}; const muBase=mus[cfg.difficulty||'medium']||1.87;
   const order=[]; for(let i=0;i<TEAMS.length*2;i++) order.push(i); // grid slots
   const hslot=CLAMP((cfg.gridPos||10)-1,0,TEAMS.length*2-1);
   let aiSlots=order.filter(x=>x!==hslot);
