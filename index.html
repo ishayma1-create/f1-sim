@@ -184,6 +184,8 @@ function raceLineFromPoints(T,RP0,sc){ const N=T.N, M=RP0.length, RX=RP0.map(p=>
   for(let i=0;i<N;i++){ let best=1e18, bj=j; const R=i===0?M:40; for(let o=-R;o<=R;o++){ const q=((j+o)%M+M)%M, dx=RX[q]-T.x[i], dz=RZ[q]-T.z[i], dd=dx*dx+dz*dz; if(dd<best){ best=dd; bj=q; } } j=bj;
     d[i]=(RX[bj]-T.x[i])*Math.cos(T.psi[i])+(RZ[bj]-T.z[i])*Math.sin(T.psi[i]); }
   const dd=new Float32Array(N); for(let i=0;i<N;i++){ let a=0; for(let q=-5;q<=5;q++) a+=d[(i+q+N)%N]; dd[i]=a/11; }
+  // the source centreline is smoothed and not exactly mid-track: keep the line on the asphalt with car-width margin
+  const lim=T.width/2-1.3; for(let i=0;i<N;i++) dd[i]=CLAMP(dd[i],-lim,lim);
   const px=i=>T.x[i]+Math.cos(T.psi[i])*dd[i], pz=i=>T.z[i]+Math.sin(T.psi[i])*dd[i], hd=new Float32Array(N), k=new Float32Array(N), ks=new Float32Array(N);
   for(let i=0;i<N;i++){ const a=(i-1+N)%N, b=(i+1)%N; hd[i]=Math.atan2(px(b)-px(a),-(pz(b)-pz(a))); }
   for(let i=0;i<N;i++){ const a=(i-2+N)%N, b=(i+2)%N; let dp=hd[b]-hd[a]; while(dp>Math.PI) dp-=2*Math.PI; while(dp<-Math.PI) dp+=2*Math.PI; k[i]=dp/(4*T.ds); }
