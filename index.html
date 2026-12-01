@@ -518,11 +518,11 @@ function updateAI(A,dt,order){
     if(A.pitState===4){ dTarget=pitLaneD(T); vt=Math.min(vt,AI_PIT_SPEED); if(!inZ){ A.pitState=0; } else if(((sLap-boxS+Lt)%Lt)>pitLen(T)*0.5) vt=Math.min(vt,AI_PIT_SPEED); if(A.pitState===4&&((sLap-boxS+Lt)%Lt)>120&&((sLap-boxS+Lt)%Lt)<pitLen(T)) vt=Math.min(vt,vt*2); }
   }
   // traffic
-  let ahead=null; { let bg=1e9; for(const c of R.cars){ if(c===A||c.finished||c.pitState>=1) continue; const g=c.prog-A.prog; if(g<-1||g>50) continue; if(Math.abs((c.d||0)-A.d)>3.4) continue; if(g<bg){ bg=g; ahead=c; } } }
+  let ahead=null; { let bg=1e9; for(const c of R.cars){ if(c===A||c.finished||c.pitState>=1) continue; const g=c.prog-A.prog; if(g<2.5||g>50) continue; if(Math.abs((c.d||0)-A.d)>3.4) continue; if(g<bg){ bg=g; ahead=c; } } }
   let limit=1e9, slip=false;
   if(ahead&&A.pitState===0&&!ahead.finished){ const gap=ahead.prog-A.prog-4.8, lat=Math.abs((ahead.d||0)-A.d), va=ahead.isH?ahead.u:ahead.v;
     if(gap<45&&gap>-1){ slip=lat<2.6; if(gap<28&&A.v>va-1&&A.ovT<=0&&lat<3.2){ // pick overtaking side
-        const room=(hw-2)-Math.abs(ahead.d); A.ovSide=(ahead.d>0?-1:1); if(Math.abs(ahead.d)<1.2) A.ovSide=kL>0?1:-1; A.ovT=2.2; }
+        const ad=ahead.d||0, off=A.d-ad; A.ovSide=Math.abs(off)>1.0?Math.sign(off):(((hw-2)-ad)>((hw-2)+ad)?1:-1); A.ovT=2.2; }
       if(lat<2.5&&gap<16){ limit=va+Math.max(0,gap-6)*0.9; } } }
   if(A.ovT>0){ A.ovT-=dt; dTarget=A.ovSide*(hw-2.0); }
   if(A.drsOpen&&inDrsZone(T,A.s)) vt=Math.min(96,vt+4.5);
@@ -531,7 +531,7 @@ function updateAI(A,dt,order){
   const dv=vt-A.v; if(dv>0){ A.v+=Math.min(dv,Math.max(0.8,aiAccel(A.v,A.pw,slip)-G*T.slope[idx])*dt); A.brk=0; } else { A.v+=Math.max(dv,-46*dt*(A.pitState>=1?0.35:1)); A.brk=Math.min(1,-dv/8); }
   if(A.v<0) A.v=0;
   // don't squeeze into a car that is alongside (e.g. the grid at the start, or a slow car in the run-off)
-  for(const c of R.cars){ if(c===A||c.finished) continue; if(Math.abs(c.prog-A.prog)>6.5) continue; const side=(c.d||0)-A.d; if(Math.abs(side)<3.0&&Math.sign(dTarget-A.d)===Math.sign(side)) dTarget=A.d; }
+  for(const c of R.cars){ if(c===A||c.finished) continue; const g=c.prog-A.prog; if(g<-6.5||g>12) continue; const side=(c.d||0)-A.d; if(Math.abs(side)<3.0&&Math.abs(side)>0.05&&Math.sign(dTarget-A.d)===Math.sign(side)) dTarget=A.d; }
   // lateral
   const dd=dTarget-A.d, lim=(A.pitState>=1?2.0:2.8)*Math.max(0.3,Math.min(1,A.v/20))*dt; A.d+=CLAMP(dd,-lim,lim);
   const maxd=A.pitState>=1?pitLaneD(T)+1.5:hw-1.2; A.d=CLAMP(A.d,-hw+1.1,maxd);
