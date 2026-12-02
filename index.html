@@ -147,7 +147,7 @@ const CIRCUITS={
     drs:[[0.439, 0.616], [0.937, 0.039]], pitSpec:{ in:0.932, out:0.038 }, decor:'open', elev:COTA_ELEV,
     pts:COTA_PTS, rl:COTA_RL },  // real geometry: TUM Austin + OSM 6537729; start line from OSM; elevation Copernicus DEM; DRS on the two longest straights
   zandvoort:{ name:"Zandvoort", country:"הולנד", length:4259, width:11, wall:8, grass:true, laps:72,
-    drs:[[0.922, 0.045], [0.615, 0.695]], pitSpec:{ in:0.913, out:0.047 }, decor:'open', elev:ZANDVOORT_ELEV,
+    drs:[[0.922, 0.045], [0.615, 0.695]], pitSpec:{ in:0.913, out:0.047 }, decor:'open', elev:ZANDVOORT_ELEV, bank:[[0.165,0],[0.176,19],[0.198,19],[0.208,0],[0.834,0],[0.848,18],[0.895,18],[0.905,0]], /* Hugenholtzbocht 19 deg, Arie Luyendykbocht 18 deg */
     pts:ZANDVOORT_PTS },  // real geometry: OSM 13545573 (current layout; TUM has the pre-2020 one); start line from OSM; elevation Copernicus DEM; DRS on the two longest straights
   montreal:{ name:"Montréal", country:"קנדה", length:4361, width:11, wall:4, grass:true, laps:70,
     drs:[[0.761, 0.878], [0.346, 0.445]], pitSpec:{ in:0.92, out:0.996 }, decor:'park', elev:MONTREAL_ELEV,
@@ -227,7 +227,7 @@ function buildTrack(key, wearScale){
   for(let i=0;i<N;i++){ KV[i]=(SL[(i+8)%N]-SL[(i-8+N)%N])/(16*ds); }
   T.elev=E2; T.slope=SL; T.kv=KV;
   if(C.rl) raceLineFromPoints(T,C.rl,sc); else if(C.pts) raceLineRelaxed(T);
-  trackClearance(T); trackBridges(T);
+  trackClearance(T); trackBridges(T); if(C.bank) trackBanking(T,C.bank);
   return T;
 }
 // real race line: signed lateral offset of the given polyline at every centreline sample, plus its curvature (AI speed profile)
@@ -271,9 +271,16 @@ function trackBridges(T){ const N=T.N, skip=Math.ceil(150/T.ds), cell=30, grid={
   for(const [ic,lo] of cross) for(let q=-span;q<=span;q++){ const i=((ic+q)%N+N)%N; if(isNaN(low[i])||lo<low[i]) low[i]=lo; }
   for(let i=0;i<N;i++) if(!isNaN(low[i])) near(i,(j,dd)=>{ if(dd<deckHalf+hw+3&&T.elev[i]-T.elev[j]>3) over[i]=1; });
   T.bridgeLow=low; T.bridgeOver=over; }
+// banked corners: control points [fraction, degrees toward the inside]; stored signed per sample (+ = right side lower)
+function trackBanking(T,pts){ const N=T.N, B=new Float32Array(N); pts=pts.slice().sort((a,b)=>a[0]-b[0]);
+  for(let i=0;i<N;i++){ const f=i/N; let a=pts[pts.length-1], b=pts[0], fa=a[0]-1, fb=b[0];
+    for(let k=0;k<pts.length;k++){ if(pts[k][0]<=f){ a=pts[k]; fa=a[0]; b=pts[(k+1)%pts.length]; fb=b[0]+(k===pts.length-1?1:0); } }
+    const u=CLAMP((f-fa)/Math.max(1e-6,fb-fa),0,1); let kk=0; for(let q=-15;q<=15;q++) kk+=T.k[(i+q+N)%N]; B[i]=(a[1]+(b[1]-a[1])*u)*D2R*(kk>=0?1:-1); }
+  const S=new Float32Array(N); for(let i=0;i<N;i++){ let a=0; for(let q=-7;q<=7;q++) a+=B[(i+q+N)%N]; S[i]=a/15; } T.bank=S; }
+function bankAt(T,s){ if(!T.bank) return 0; const N=T.N; let f=s/T.ds; f=((f%N)+N)%N; const i=Math.floor(f), u=f-i; return LERP(T.bank[i],T.bank[(i+1)%N],u); }
 function roomAt(T,i,side){ if(!T.clrR) return 1e9; i=((i%T.N)+T.N)%T.N; return (side>0?T.clrR:T.clrL)[i]; }
 // what the AI speed profile is computed on: the real race line when the circuit has one, otherwise the centreline
-function aiTrack(T){ return T.kAI?{N:T.N,ds:T.ds,k:T.kAI,slope:T.slope}:T; }
+function aiTrack(T){ return T.kAI?{N:T.N,ds:T.ds,k:T.kAI,slope:T.slope,bank:T.bank}:T; }
 // nearest centreline sample (local search around a hint). returns {i, d (right of centre +), s}
 function trackNearest(T,x,z,hint){
   const N=T.N; let best=1e18, bi=hint|0; const R=hint===undefined?N:60;
@@ -367,7 +374,7 @@ function stepCar(car,inp,dt,T){
   const delta=car.steer;
   // ----- surface / environment -----
   const nr=trackNearest(T,car.x,car.z,car.hint); car.hint=nr.i; car.d=nr.d; car.s=nr.s;
-  const sf=surfaceAt2(T,nr.s,nr.d); const slopeH=T.slope?T.slope[nr.i]*Math.cos(car.psi-T.psi[nr.i]):0; const kvH=T.kv?T.kv[nr.i]:0; car.elev=T.elev?LERP(T.elev[nr.i],T.elev[(nr.i+1)%T.N],nr.t):0; car.slopeV=T.slope?T.slope[nr.i]:0; car.surf=sf.name; car.kerb=sf.bump?1:0;
+  const sf=surfaceAt2(T,nr.s,nr.d); const slopeH=T.slope?T.slope[nr.i]*Math.cos(car.psi-T.psi[nr.i]):0; const kvH=T.kv?T.kv[nr.i]:0; car.elev=T.elev?LERP(T.elev[nr.i],T.elev[(nr.i+1)%T.N],nr.t):0; car.slopeV=T.slope?T.slope[nr.i]:0; car.surf=sf.name; car.kerb=sf.bump?1:0; const bk=T.bank?T.bank[nr.i]*Math.cos(car.psi-T.psi[nr.i]):0; car.bank=bk;
   // ----- reverse: hold the brake while stopped for ~0.6 s to back out of the grass / a barrier -----
   { const stopped=Math.abs(car.u)<0.6;
     if(!car.rev){ car.revT=(stopped&&car.brk>0.6&&thrT<0.05)?(car.revT||0)+dt:0; if(car.revT>0.6){ car.rev=true; } }
@@ -390,7 +397,7 @@ function stepCar(car,inp,dt,T){
   const down=q*CLA, drag=q*CdA; car.aeroDown=down;
   const aeroF=C.aeroFront*(1-0.4*drs*0.2)*(1-0.55*dmgW*C.aeroFront/C.aeroFront*0.6);
   // ----- axle loads incl. longitudinal transfer -----
-  const vload=CLAMP(1+vms*vms*kvH/g,0.45,1.9); const wStat=m*g*vload, Fzf0=wStat*C.b/C.L+down*aeroF, Fzr0=wStat*C.a/C.L+down*(1-aeroF);
+  const vload=CLAMP(1+vms*vms*kvH/g,0.45,1.9), bload=bk?CLAMP(Math.cos(bk)+((car.ay||0)/g)*Math.sin(bk),0.5,2.2):1; const wStat=m*g*vload*bload, Fzf0=wStat*C.b/C.L+down*aeroF, Fzr0=wStat*C.a/C.L+down*(1-aeroF);
   const Fzf=Math.max(400,Fzf0-m*car.ax*C.h/C.L), Fzr=Math.max(400,Fzr0+m*car.ax*C.h/C.L);
   // ----- per-wheel loads: lateral transfer split by roll stiffness (lagged like real springs/dampers) -----
   const TWF=1.60, TWR=1.55, RSF=C.rsf||0.54;
@@ -447,7 +454,7 @@ function stepCar(car,inp,dt,T){
   // slope / grade (none on flat circuits) and kerb vibration
   let ayExtra=0; if(sf.bump&&vms>10) ayExtra=(Math.sin(performance_now_s()*90)*0.6)*g*0.15;
   // ----- integrate body frame -----
-  const du=(FxB-Math.sign(car.u||1)*FdragTot)/m+car.v*car.r-g*slopeH, dv=(FyB)/m-car.u*car.r+ayExtra*0.2, dr=M/C.Iz;
+  const du=(FxB-Math.sign(car.u||1)*FdragTot)/m+car.v*car.r-g*slopeH, dv=(FyB)/m-car.u*car.r+ayExtra*0.2+g*Math.sin(bk), dr=M/C.Iz;
   const uOld=car.u; car.u+=du*dt; car.v+=dv*dt; car.r+=dr*dt;
   if(car.u<0) car.u=0;
   car.ax+=((du-car.v*car.r)-car.ax)*Math.min(1,dt*12); car.ay=(dv+car.u*car.r)/1; // body lateral accel
@@ -501,7 +508,8 @@ function wallDist(T,s,d){ const hw=T.width/2; let w=hw+1.4+(T.grass?5.5:0.6)+T.w
   if(T.clrR){ const c=roomAt(T,Math.floor(s/T.ds),d>0?1:-1)-0.6; if(c<w&&(!pit||c>pitLaneD(T)+2.5)) w=Math.max(hw+2.0,c); } return w; }
 
 function buildProfile(T,mu,pw){ pw=pw||1; const N=T.N,v=new Float32Array(N); const sl=T.slope||new Float32Array(N); const kq=0.5*1.2*3.7*0.97/(798+55);
-  for(let i=0;i<N;i++){ const ka=Math.abs(T.k[i]); const den=ka-mu*kq; v[i]=den<=1e-6?96:Math.min(96,Math.sqrt(mu*G/den)); }
+  for(let i=0;i<N;i++){ const ka=Math.abs(T.k[i]); const tb=T.bank?T.bank[i]*Math.sign(T.k[i]||1):0; const cb=Math.cos(tb), sb=Math.sin(tb);
+    const den=ka*(cb-mu*sb)-mu*kq*cb; v[i]=den<=1e-6?96:Math.min(96,Math.sqrt(G*(mu*cb+sb)/den)); } /* banked point mass: N(sin+mu cos)=m v^2 k, N(cos-mu sin)=m g (+ aero load) */
   const aMax=(vv,i)=>Math.max(2.0,(560e3*0.86*pw/Math.max(vv,22)-0.5*1.2*1.05*vv*vv)/830-G*sl[i]), bMax=(vv,i)=>Math.min(46,1.85*(G+kq*vv*vv)+0.5*1.2*1.05*vv*vv/830+G*sl[i]);
   for(let pass=0;pass<3;pass++){ for(let i=N-1;i>=0;i--){ const j=(i+1)%N; const vm=Math.sqrt(v[j]*v[j]+2*bMax(v[j],i)*T.ds); if(v[i]>vm) v[i]=vm; }
     for(let i=0;i<N;i++){ const j=(i+1)%N; const vm=Math.sqrt(v[i]*v[i]+2*aMax(v[i],i)*T.ds); if(v[j]>vm) v[j]=vm; } }
@@ -1108,7 +1116,7 @@ function buildRaceLine(T,hw){ const N=T.N, lim=Math.max(1,hw-1.6), m=6, d=new Fl
   for(let i=0;i<N;i++){ const j=(i+Lk)%N, dv=(v[j]*v[j]-v[i]*v[i])/(2*Lk*T.ds); let c;
     if(dv<-6) c=[1,0.18,0.12]; else if(dv<-1.6) c=[1,0.62,0.1]; else if(v[i]<85&&Math.abs(dv)<0.8) c=[1,0.9,0.15]; else c=[0.2,1,0.45]; col[i]=c; }
   return {d:d,col:col,v:v}; }
-function pointAt(T,i,d,y){ const ps=T.psi[i]; return [T.x[i]+Math.cos(ps)*d,y+T.elev[i],T.z[i]+Math.sin(ps)*d]; }
+function pointAt(T,i,d,y){ const ps=T.psi[i], bh=T.bank?-Math.tan(T.bank[i])*Math.max(-T.width/2-1.4,Math.min(T.width/2+1.4,d)):0; return [T.x[i]+Math.cos(ps)*d,y+T.elev[i]+bh,T.z[i]+Math.sin(ps)*d]; }
 function hashi(a,b){ let h=(a*374761393+b*668265263)|0; h=(h^(h>>>13))*1274126177|0; return ((h^(h>>>16))>>>0)/4294967296; }
 
 function buildWorld(T){
@@ -1575,7 +1583,7 @@ function updateArms(c){ const sp=c.userData.spin, a=c.userData.arms; if(!sp||!a)
   for(const r of a){ const wx=r.w.x*k, wy=r.w.y*k; _armW.set(wx*cz-wy*sz,wx*sz+wy*cz,r.w.z*k); _armD.copy(_armW).sub(r.e); const L=_armD.length();
     r.m.position.copy(r.e).add(_armW).multiplyScalar(0.5); r.m.scale.set(1,L,1); r.m.quaternion.setFromUnitVectors(_armUp,_armD.normalize()); } }
 function applyCamVis(){ const H=RACE.H; const o=carObjs[0]; if(!o) return; const cp=camMode===2; document.body.classList.toggle('cp',cp); o.body.visible=cp?!!o.model:camMode!==3; o.fbody.visible=camMode===3||(cp&&!o.model); if(cockpit) cockpit.visible=cp; HEAD.reset=true; o.wheels.forEach(w=>{ w.piv.visible=true; }); camera.near=cp?0.04:(camMode===3?0.2:0.3); camera.updateProjectionMatrix(); }
-function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const sp=Math.max(0,H.u); const ey=H.elev||0; const fx=Math.sin(H.psi), fz=-Math.cos(H.psi), rx=Math.cos(H.psi), rz=Math.sin(H.psi);
+function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const sp=Math.max(0,H.u); const ey=(H.elev||0)+(H.bankH||0); const fx=Math.sin(H.psi), fz=-Math.cos(H.psi), rx=Math.cos(H.psi), rz=Math.sin(H.psi);
   let dy=H.psi-camYaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; camYaw+=dy*(1-Math.exp(-dt*(camMode===1?3.2:5.5)));
   const shake=(H.surf==='kerb'?0.03:0)+(H.surf==='grass'?0.05:0)+Math.min(0.06,H.impact*0.01); camShake=Math.max(shake,camShake*Math.exp(-dt*5)); H.impact*=Math.exp(-dt*3);
   const sh=()=>(Math.random()-0.5)*camShake*(0.4+sp/60);
@@ -1586,7 +1594,7 @@ function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const
     // ride with the chassis: same pitch/roll/kerb bounce the car body gets in placeCar
     const bp=CLAMP(H.ax,-30,30)*0.0016, br=CLAMP(H.ay,-45,45)*0.0011, kb=H.surf==='kerb'?Math.sin(R.t*70)*0.012:0, eh=EYE.y-0.07;
     const fwd=EYE.f+hd.z-bp*eh, lat=hd.x-br*eh, ex=H.x+fx*fwd+rx*lat, ez=H.z+fz*fwd+rz*lat;
-    camera.position.set(ex,ey+kb+EYE.y+hd.y+bp*EYE.f,ez); camera.rotation.set(EYE.pitch+bp+hd.pitch+Math.atan(H.slopeV||0)*0.9,-H.psi+hd.yaw,br+hd.roll,'YXZ'); fov=cockpitFov();
+    camera.position.set(ex,ey+kb+EYE.y+hd.y+bp*EYE.f,ez); camera.rotation.set(EYE.pitch+bp+hd.pitch+Math.atan(H.slopeV||0)*0.9,-H.psi+hd.yaw,br+hd.roll-(H.bank||0),'YXZ'); fov=cockpitFov();
     // the wheel is bolted to the car, not to the head: undo the head motion on the camera-attached cockpit
     if(cockpit){ cockpit.position.set(-hd.x,-hd.y,hd.z); cockpit.rotation.set(-hd.pitch,-hd.yaw,-hd.roll,'ZXY'); } }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
@@ -2040,10 +2048,10 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   // visuals human
   const o0=carObjs[0]; const ay=CLAMP(H.ay,-45,45), ax=CLAMP(H.ax,-30,30);
   H.spinV=(H.spinV||0)-(Math.max(0,H.u)/0.35)*dt; const kb=H.surf==='kerb'?Math.sin(R.t*70)*0.012:0;
-  ey=H.elev||0; o0.u=H.u; setCarCompound(o0,H.compound); placeCar(o0,H.x,H.z,H.psi,H.steer,H.spinV,H.brk,kb+ey,ax*0.0016+Math.atan(H.slopeV||0)*0.9,ay*0.0011);
+  ey=H.elev||0; const hw2=T.width/2+1.4, bH=T.bank?-Math.tan(bankAt(T,H.s||0))*CLAMP(H.d||0,-hw2,hw2):0; H.bankH=bH; o0.u=H.u; setCarCompound(o0,H.compound); placeCar(o0,H.x,H.z,H.psi,H.steer,H.spinV,H.brk,kb+ey+bH,ax*0.0016+Math.atan(H.slopeV||0)*0.9,ay*0.0011-(H.bank||0));
   if(o0.blob) o0.blob.position.y=0.09-kb;
   // AI visuals
-  for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; setCarCompound(o,A.compound); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s),Math.atan(slopeAt(T,A.s))*0.9,0); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
+  for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; setCarCompound(o,A.compound); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s)-(T.bank?Math.tan(bankAt(T,A.s))*CLAMP(A.d,-T.width/2-1.4,T.width/2+1.4):0),Math.atan(slopeAt(T,A.s))*0.9,-bankAt(T,A.s)); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
   // ghost
   if(ghostObj){ const g=R.ghostBest; if(g&&H.timing&&g.length>2){ const el=R.t-H.lapStart; const k=Math.floor(el/0.05); if(k<g.length){ const p=g[k]; ghostObj.grp.visible=true; placeCar(ghostObj,p[0],p[1],p[2],0,0,0,ey+0.02); } else ghostObj.grp.visible=false; } else ghostObj.grp.visible=false; }
   // multiplayer peers + telemetry
