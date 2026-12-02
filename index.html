@@ -281,7 +281,7 @@ function trackBanking(T,pts){ const N=T.N, B=new Float32Array(N); pts=pts.slice(
   const S=new Float32Array(N); for(let i=0;i<N;i++){ let a=0; for(let q=-7;q<=7;q++) a+=B[(i+q+N)%N]; S[i]=a/15; } T.bank=S; }
 function bankAt(T,s){ if(!T.bank) return 0; const N=T.N; let f=s/T.ds; f=((f%N)+N)%N; const i=Math.floor(f), u=f-i; return LERP(T.bank[i],T.bank[(i+1)%N],u); }
 // ---------- weather: live from Open-Meteo at the circuit, or a fixed dry / rain session ----------
-function wetGrip(T,sw){ const w=T.wx?T.wx.wet:0; if(!w) return 1; return 1-0.42*w*(sw&&sw.name==='grass'?0.6:1); }  // slicks on a wet track
+function wetGrip(T,sw,c){ const w=T.wx?T.wx.wet:0; if(!w) return 1; return compoundWet(c||'soft',w*(sw&&sw.name==='grass'?0.6:1)); }
 function wxFromOpenMeteo(c){ const p=Math.max(c.precipitation||0,(c.rain||0)+(c.showers||0)), cloud=CLAMP((c.cloud_cover||0)/100,0,1), air=c.temperature_2m;
   const wet=p<0.1?0:CLAMP(0.25+p/2.5,0,1); return {air:air, track:wet?air+1:air+4+14*(1-cloud), wet:wet, rainMm:p, cloud:cloud, windSpd:c.wind_speed_10m||0, windDir:c.wind_direction_10m||0, windTo:((c.wind_direction_10m||0)+180)*D2R, src:'live'}; }
 function weatherInit(R,cfg){ const T=R.T; const preset=cfg.weather||'real';
@@ -294,8 +294,12 @@ function weatherInit(R,cfg){ const T=R.T; const preset=cfg.weather||'real';
       raceMsg('מזג אוויר אמיתי ב-'+T.name+': '+Math.round(w.air)+'°'+(w.wet?' · גשם '+w.rainMm.toFixed(1)+' מ״מ/שעה':(w.cloud>0.7?' · מעונן':' · יבש'))+' · רוח '+Math.round(w.windSpd*3.6)+' קמ״ש',4500); })
     .catch(e=>{ try{ console.warn('weather fetch failed:',e&&e.message||e); }catch(_){} if(RACE.T===T) raceMsg('לא התקבל מזג אוויר אמיתי — נוהגים ביבש',2500); }); }
 // AI pace follows the grip; sky, fog and rain follow the weather
-function applyWeather(R){ const T=R.T, w=T.wx||{wet:0,cloud:0.25}; const g=wetGrip(T,{name:'asphalt'});
-  for(const A of R.ais||[]) A.prof=buildProfile(aiTrack(T),A.mu*g,A.pw);
+function aiGrip(c,w){ const cp=COMPOUNDS[c]; return compoundWet(c,w)*(cp&&cp.rain?cp.mu/COMPOUNDS.soft.mu:1); }
+function applyWeather(R){ const T=R.T, w=T.wx||{wet:0,cloud:0.25}; const rc=rainCompoundFor(w.wet);
+  for(const A of R.ais||[]){ if(R.state!=='racing'||A.lapsDone===0){ if(rc) A.compound=rc; else if(COMPOUNDS[A.compound].rain) A.compound=A.id<8?'soft':'medium'; }
+    A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,w.wet),A.pw); }
+  if(R.H){ const onRain=COMPOUNDS[R.H.compound].rain; if(rc){ R.pitCompound=rc; if(!onRain) setTimeout(()=>raceMsg('המסלול רטוב — מומלץ '+COMPOUNDS[rc].name+' (בחירה בתפריט או בפיטס, מקש T)',4000),4800); }
+    else if(onRain) setTimeout(()=>raceMsg('המסלול יבש — צמיגי הגשם יתחממו מדי. כדאי לעבור לסליקים בפיטס (T)',4000),4800); }
   if(typeof scene==='undefined'||!scene) return; if(!applyWeather.base&&scene.fog&&sunL&&hemiL) applyWeather.base={fog:scene.fog.color.clone(),sun:sunL.intensity,hemi:hemiL.intensity,near:scene.fog.near,far:scene.fog.far};
   const B=applyWeather.base; if(B){ const dark=Math.max(w.wet,(w.cloud-0.5)*0.6); scene.fog.color.copy(B.fog).multiplyScalar(1-0.35*dark); sunL.intensity=B.sun*(1-0.6*Math.max(w.wet,w.cloud*0.5)); hemiL.intensity=B.hemi*(1+0.4*w.wet);
     scene.fog.near=B.near*(1-0.6*w.wet); scene.fog.far=B.far*(1-0.55*w.wet); }
@@ -345,7 +349,11 @@ const CAR={ mass:798, L:3.6, wf:0.455, h:0.28, Iz:1150, rw:0.36, CLA:3.7, CdA:1.
 CAR.b=CAR.L*CAR.wf; CAR.a=CAR.L-CAR.b;       // CG -> rear axle (b), CG -> front axle (a)
 const GEAR_TOP=96, GEAR_FIRST=22;            // speed (m/s) at limiter in 8th / 1st gear
 const RATIO=(function(){ const e=CAR.rpmMax*2*Math.PI/60, r1=e/(GEAR_FIRST/CAR.rw), r8=e/(GEAR_TOP/CAR.rw), a=[]; for(let i=0;i<8;i++) a.push(r1*Math.pow(r8/r1,i/7)); return a; })();
-const COMPOUNDS={ soft:{name:'Soft',mu:2.18,wear:1.0,topt:98,col:'#e8002d'}, medium:{name:'Medium',mu:2.08,wear:0.62,topt:101,col:'#ffd400'}, hard:{name:'Hard',mu:1.98,wear:0.40,topt:104,col:'#f2f2f2'} };
+const COMPOUNDS={ soft:{name:'Soft',mu:2.18,wear:1.0,topt:98,col:'#e8002d'}, medium:{name:'Medium',mu:2.08,wear:0.62,topt:101,col:'#ffd400'}, hard:{name:'Hard',mu:1.98,wear:0.40,topt:104,col:'#f2f2f2'},
+  inter:{name:'Inter',mu:1.95,wear:1.25,topt:72,col:'#43b02a',rain:true}, wet:{name:'Wet',mu:1.80,wear:1.5,topt:60,col:'#0072c6',rain:true} };
+// grip on a wet track by compound (w = wetness 0..1): slicks aquaplane early, inters fade in heavy rain, full wets barely care
+function compoundWet(c,w){ if(!w) return 1; const cp=COMPOUNDS[c]; if(!cp||!cp.rain) return 1-0.42*w; if(c==='inter') return 1-0.06*w-0.5*Math.max(0,w-0.55); return 1-0.04*w; }
+function rainCompoundFor(w){ return w>=0.62?'wet':(w>=0.3?'inter':null); }  /* crossovers: slick->inter ~0.3, inter->wet ~0.62 */
 const TEAMS=[
  {n:'Ferrari',c:0xdc0000,a:0xffeb00},{n:'Red Bull',c:0x1e2a78,a:0xdc0000},{n:'Mercedes',c:0xc0c4c8,a:0x00d2be},{n:'McLaren',c:0xff8000,a:0x1a1a1a},
  {n:'Aston Martin',c:0x00665e,a:0xcedc00},{n:'Alpine',c:0x0090ff,a:0xff87bc},{n:'Williams',c:0x0a3fb3,a:0xffffff},{n:'Racing Bulls',c:0x4a63ff,a:0xffffff},
@@ -437,7 +445,7 @@ function stepCar(car,inp,dt,T){
   const loadSens=(F)=>Math.pow(F/2600,-0.08);
   const relPsi=car.psi-(T.psi?T.psi[nr.i]:0), cRel=Math.cos(relPsi), sRel=Math.sin(relPsi);
   const Fm=[0,0,0,0];
-  for(let i=0;i<4;i++){ const sw=(i===0&&false)?sf:surfaceAt2(T,nr.s,nr.d+WX[i]*sRel+WY[i]*cRel); Fm[i]=tyreGrip(car,i,i)*sw.mu*(car.grip||1)*wetGrip(T,sw)*loadSens(Fzw[i])*Fzw[i]*(i>=2?1.04:1); }
+  for(let i=0;i<4;i++){ const sw=(i===0&&false)?sf:surfaceAt2(T,nr.s,nr.d+WX[i]*sRel+WY[i]*cRel); Fm[i]=tyreGrip(car,i,i)*sw.mu*(car.grip||1)*wetGrip(T,sw,car.compound)*loadSens(Fzw[i])*Fzw[i]*(i>=2?1.04:1); }
   const FmaxF=Fm[0]+Fm[1], FmaxR=Fm[2]+Fm[3];
   // ----- brakes (rear/front bias, optional ABS) -----
   let demand=car.brk*C.brakeMax, FbF=demand*car.brakeBias, FbR=demand*(1-car.brakeBias);
@@ -495,7 +503,7 @@ function stepCar(car,inp,dt,T){
     if(sf.name==='grass') P*=0.3;
     car.tyreT[i]+=(P*0.55/Cth-(car.tyreT[i]-ambient)*cool*(i<2?1.0:0.95))*dt;
     car.tyreT[i]=CLAMP(car.tyreT[i],ambient,190);
-    const hot=car.tyreT[i]>cp2.topt+22?1.6:1; car.tyreW[i]=Math.min(1,car.tyreW[i]+P*1.1e-8*cp2.wear*(T.wearScale||1)*hot*dt*(1+(car.lockF&&i<2?6:0)));
+    const hot=(car.tyreT[i]>cp2.topt+22?1.6:1)*(cp2.rain?1+3*Math.max(0,0.35-(wx?wx.wet:0)):1); car.tyreW[i]=Math.min(1,car.tyreW[i]+P*1.1e-8*cp2.wear*(T.wearScale||1)*hot*dt*(1+(car.lockF&&i<2?6:0)));
   }
   car.fuel=Math.max(0,car.fuel-C.fuelRate*(0.25+0.75*car.thr)*dt*(T.fuelMul||1));
   car.speedKmh=car.u*3.6;
@@ -633,7 +641,7 @@ function updateAI(A,dt,order){
   if(A.pitState>=1){ const inZ=inPitZone(T,sLap);
     if(A.pitState===1){ dTarget=pitLaneD(T); if(inZ){ A.pitState=2; } }
     if(A.pitState===2){ dTarget=pitLaneD(T); vt=Math.min(vt,AI_PIT_SPEED); const ds=((boxS-sLap+Lt)%Lt); if(ds<Lt*0.5){ vt=Math.min(vt,Math.max(3,Math.sqrt(2*8*ds)+0.5)); if(ds<1.2&&A.v<4){ A.pitState=3; A.stopT=TIRE_SWAP+R.rnd()*0.8; } } }
-    if(A.pitState===3){ dTarget=pitLaneD(T); vt=0; A.stopT-=dt; if(A.stopT<=0){ A.compound=A.compound==='soft'?'hard':'medium'; A.tyreW=0; A.tyreAge=0; A.pits++; A.pitState=4; } }
+    if(A.pitState===3){ dTarget=pitLaneD(T); vt=0; A.stopT-=dt; if(A.stopT<=0){ const rcw=rainCompoundFor(T.wx?T.wx.wet:0); A.compound=rcw||(COMPOUNDS[A.compound].rain?'medium':(A.compound==='soft'?'hard':'medium')); A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,T.wx?T.wx.wet:0),A.pw); A.tyreW=0; A.tyreAge=0; A.pits++; A.pitState=4; } }
     if(A.pitState===4){ dTarget=pitLaneD(T); vt=Math.min(vt,AI_PIT_SPEED); if(!inZ){ A.pitState=0; } else if(((sLap-boxS+Lt)%Lt)>pitLen(T)*0.5) vt=Math.min(vt,AI_PIT_SPEED); if(A.pitState===4&&((sLap-boxS+Lt)%Lt)>120&&((sLap-boxS+Lt)%Lt)<pitLen(T)) vt=Math.min(vt,vt*2); }
   }
   // traffic
@@ -1369,7 +1377,7 @@ addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
 function cycleCam(){ camMode=(camMode+1)%4; raceMsg('מצלמה: '+CAMS[camMode],1200); applyCamVis(); }
 function cycleERS(){ const H=RACE.H; H.ersMode=(H.ersMode+1)%3; raceMsg('ERS: '+['חסכוני','מאוזן','התקפי'][H.ersMode],1400); }
 function toggleAuto(){ const H=RACE.H; H.auto=!H.auto; raceMsg(H.auto?'תיבה אוטומטית':'תיבה ידנית (E / Q)',1500); }
-function cyclePitTyre(){ const o=['soft','medium','hard']; RACE.pitCompound=o[(o.indexOf(RACE.pitCompound)+1)%3]; raceMsg('צמיג לפיט: '+COMPOUNDS[RACE.pitCompound].name,1800); }
+function cyclePitTyre(){ const o=['soft','medium','hard','inter','wet']; RACE.pitCompound=o[(o.indexOf(RACE.pitCompound)+1)%o.length]; raceMsg('צמיג לפיט: '+COMPOUNDS[RACE.pitCompound].name,1800); }
 function doReset(){ const R=RACE,H=R.H,T=R.T; if(R.state==='grid'||R.state==='lights') return; const nr=trackNearest(T,H.x,H.z,H.hint); const p=trackPos(T,nr.s,0); H.x=p.x; H.z=p.z; H.psi=p.psi; H.u=0; H.v=0; H.r=0; H.steer=0; H.steerIn=0; H.hint=nr.i; if(R.mode==='race'){ H.penTime+=3; raceMsg('החזרה לטראק +3 שנ׳',2500,'bad'); } else raceMsg('הוחזרת לטראק',1500); }
 function togglePause(){ if(!running) return; paused=!paused; $('pause').style.display=paused?'flex':'none'; if(AUD.ctx){ paused?AUD.ctx.suspend():AUD.ctx.resume(); } }
 window.addEventListener('gamepadconnected',e=>{ try{ raceMsg('בקר מחובר: '+String(e.gamepad.id).slice(0,40)+' ('+(e.gamepad.mapping||'לא סטנדרטי')+')',4000); }catch(_){} });
@@ -1949,7 +1957,7 @@ function buildMenu(){
   h+='<div class="sec">עונה</div><div class="chips" id="cSeason">'+['2026','2027'].map(x=>'<div class="chip'+ck('season',x)+'" data-v="'+x+'">'+x+'</div>').join('')+'</div>';
   h+='<div class="row2"><div><div class="sec">מספר הקפות</div><div class="chips" id="cLaps">'+[2,3,5,10,20].map(x=>'<div class="chip'+(CFG.laps===x?' sel':'')+'" data-v="'+x+'">'+x+'</div>').join('')+'</div></div>';
   h+='<div><div class="sec">מקום זינוק</div><div class="chips" id="cGrid">'+[1,3,5,10,15,20].map(x=>'<div class="chip'+(CFG.gridPos===x?' sel':'')+'" data-v="'+x+'">P'+x+'</div>').join('')+'</div></div></div>';
-  h+='<div class="row2"><div><div class="sec">צמיגים</div><div class="chips" id="cTyre">'+['soft','medium','hard'].map(x=>'<div class="chip'+ck('compound',x)+'" data-v="'+x+'" style="border-color:'+(CFG.compound===x?COMPOUNDS[x].col:'')+'"><span style="color:'+COMPOUNDS[x].col+'">●</span> '+COMPOUNDS[x].name+'</div>').join('')+'</div></div>';
+  h+='<div class="row2"><div><div class="sec">צמיגים</div><div class="chips" id="cTyre">'+['soft','medium','hard','inter','wet'].map(x=>'<div class="chip'+ck('compound',x)+'" data-v="'+x+'" style="border-color:'+(CFG.compound===x?COMPOUNDS[x].col:'')+'"><span style="color:'+COMPOUNDS[x].col+'">●</span> '+COMPOUNDS[x].name+'</div>').join('')+'</div></div>';
   h+='<div><div class="sec">רמת יריבים</div><div class="chips" id="cDiff">'+DIFFS.map(x=>'<div class="chip'+ck('difficulty',x[0])+'" data-v="'+x[0]+'">'+x[1]+'</div>').join('')+'</div></div></div>';
   h+='<div class="sec">קבוצה</div><div class="chips" id="cTeam">'+TEAMS.map((t,i)=>'<div class="chip'+(CFG.team===i?' sel':'')+'" data-v="'+i+'"><span style="color:#'+t.c.toString(16).padStart(6,'0')+'">■</span> '+t.n+'</div>').join('')+'</div>';
   h+='<div class="sec">עזרים והגדרות</div><div class="chips" id="cOpt">'+[['abs','ABS'],['tc','בקרת אחיזה'],['steerAssist','סיוע היגוי למקלדת'],['auto','תיבה אוטומטית'],['touch','בקרות מגע'],['tilt','היגוי בהטיית הנייד'],['tiltInvS','הפוך כיוון היגוי'],['tiltInvP','הפוך גז/בלם'],['line','קו עזר (L)'],['eng','מהנדס קולי (H)']].map(x=>'<div class="chip'+(CFG[x[0]]?' sel':'')+'" data-v="'+x[0]+'">'+x[1]+'</div>').join('')+'</div>'+'<div class="chips" id="cVoice" style="margin-top:6px"><div class="chip" data-a="test">🔊 בדוק קול מהנדס</div><div class="chip" data-a="lang">🌐 Engineer: '+(CFG.engLang==='he'?'עברית':'English')+'</div><div class="chip" data-a="key">🔑 קול אנושי (ElevenLabs)</div></div>';
