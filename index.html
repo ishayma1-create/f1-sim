@@ -657,8 +657,8 @@ function updateAI(A,dt,order){
     const toLim=((pg.a+pg.limIn-sLap)%Lt+Lt)%Lt; if((A.pitState===1||A.pitState===2)&&toLim<Lt*0.5) vt=Math.min(vt,Math.sqrt(AI_PIT_SPEED*AI_PIT_SPEED+2*12*toLim));
     if((A.pitState===2||A.pitState===3)&&!inZ){ A.pitState=0; }   // safety net: never carry pit mode out of the pit zone
     if(A.pitState===1){ dTarget=inZ?pD:T.width/2-1.6; if(inZ){ A.pitState=2; } }
-    if(A.pitState===2){ dTarget=pD; vt=Math.min(vt,px>=0&&px<pg.limIn?Math.sqrt(AI_PIT_SPEED*AI_PIT_SPEED+2*18*(pg.limIn-px)):AI_PIT_SPEED); const ds=((boxS-sLap+Lt)%Lt), past=Lt-ds; if(ds<Lt*0.5){ vt=Math.min(vt,Math.max(3,Math.sqrt(2*8*ds)+0.5)); if(ds<1.2&&A.v<4){ A.pitState=3; A.stopT=TIRE_SWAP+R.rnd()*0.8; } } else if(past<40){ vt=0; if(A.v<1){ A.pitState=3; A.stopT=TIRE_SWAP+3+R.rnd()*0.8; } } } /* overshot the box: stop, the crew pushes it back (+3 s) */
-    if(A.pitState===3){ dTarget=pD; vt=0; A.stopT-=dt; if(A.stopT<=0){ const rcw=rainCompoundFor(T.wx?T.wx.wet:0); A.compound=rcw||(COMPOUNDS[A.compound].rain?'medium':(A.compound==='soft'?'hard':'medium')); A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,T.wx?T.wx.wet:0),A.pw); A.tyreW=0; A.tyreAge=0; A.pits++; A.pitState=4; } }
+    if(A.pitState===2){ dTarget=pD; vt=Math.min(vt,px>=0&&px<pg.limIn?Math.sqrt(AI_PIT_SPEED*AI_PIT_SPEED+2*18*(pg.limIn-px)):AI_PIT_SPEED); const ds=((boxS-sLap+Lt)%Lt), past=Lt-ds; if(ds<Lt*0.5){ vt=Math.min(vt,Math.max(3,Math.sqrt(2*8*ds)+0.5)); if(ds<1.2&&A.v<4){ A.pitState=3; A.stop=pitStopPlan(R,false); A.stopT=A.stop.tot; } } else if(past<40){ vt=0; if(A.v<1){ A.pitState=3; A.stop=pitStopPlan(R,false); A.stop.tot+=3; A.stopT=A.stop.tot; } } } /* overshot the box: stop, the crew pushes it back (+3 s) */
+    if(A.pitState===3){ dTarget=pD; vt=0; A.stopT-=dt; if(A.stop) A.stop.el+=dt; if(A.stopT<=0){ A.stop=null; const rcw=rainCompoundFor(T.wx?T.wx.wet:0); A.compound=rcw||(COMPOUNDS[A.compound].rain?'medium':(A.compound==='soft'?'hard':'medium')); A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,T.wx?T.wx.wet:0),A.pw); A.tyreW=0; A.tyreAge=0; A.pits++; A.pitState=4; } }
     if(A.pitState===4){ dTarget=pD; if(inPitLimit(T,sLap)) vt=Math.min(vt,AI_PIT_SPEED); if(!inZ){ A.pitState=0; } else if(((sLap-boxS+Lt)%Lt)>pitLen(T)*0.5) vt=Math.min(vt,AI_PIT_SPEED); if(A.pitState===4&&((sLap-boxS+Lt)%Lt)>120&&((sLap-boxS+Lt)%Lt)<pitLen(T)) vt=Math.min(vt,vt*2); }
   }
   // traffic
@@ -730,9 +730,9 @@ function raceFrame(dt,inp){
   const inLane=inPitZone(T,H.s)&&H.d>T.width/2+1.5;
   if(inLane){ if(!H.inLane){ H.inLane=true; H.pitWarn=false; H.limMsg=false; } if(!H.limMsg&&inPitLimit(T,H.s)){ H.limMsg=true; raceMsg('PIT LANE — limiter 80 km/h',2500); } if(inPitLimit(T,H.s)&&H.u>22.8&&!H.pitWarn&&R.mode==='race'){ H.pitWarn=true; H.penTime+=5; raceMsg('PIT SPEEDING +5s',3500,'bad'); }
     H.pitLim=inPitLimit(T,H.s)?22.2:0; // limiter between the speed-limit lines; box service
-    const dBox=((H.s-R.H.pitTeamS+Lt+Lt/2)%Lt)-Lt/2; const inBox=Math.abs(dBox)<4.5&&H.u<2.2&&H.d>T.width/2+3&&H.d<T.width/2+15.4; if(!inBox&&Math.abs(dBox)>7) H.served=false; if(Math.abs(dBox)<22&&!H.boxHint&&!inBox&&!H.finished&&H.pits<1+(R.mode==='race'?9:99)){ H.boxHint=true; raceMsg('עצור על הסימון בצבע הקבוצה — שירות פיט',2600); } if(Math.abs(dBox)>60) H.boxHint=false; if(inBox&&!H.servicing&&!H.served&&!H.finished){ H.servicing=true; H.service=TIRE_SWAP+(H.wingDmg>0.05?3.5:0)+(R.rnd()*0.5); H.stopT=0; raceMsg('PIT STOP — '+COMPOUNDS[R.pitCompound].name,2500); }
-    if(H.servicing){ H.service-=dt; H.hold=true; H.u=0; H.v=0; H.r=0; if(H.service<=0){ H.servicing=false; H.hold=false; H.compound=R.pitCompound; H.tyreW=[0,0,0,0]; H.tyreT=H.tyreT.map(()=>COMPOUNDS[R.pitCompound].topt-14); H.wingDmg=0; H.floorDmg=0; H.pits++; H.served=true; raceMsg('GO GO GO',1500,'good'); } }
-  } else { H.inLane=false; H.pitLim=0; H.served=false; H.boxHint=false; if(H.servicing){ H.servicing=false; H.hold=false; } }
+    const dBox=((H.s-R.H.pitTeamS+Lt+Lt/2)%Lt)-Lt/2; const inBox=Math.abs(dBox)<4.5&&H.u<2.2&&H.d>T.width/2+3&&H.d<T.width/2+15.4; if(!inBox&&Math.abs(dBox)>7) H.served=false; if(Math.abs(dBox)<22&&!H.boxHint&&!inBox&&!H.finished&&H.pits<1+(R.mode==='race'?9:99)){ H.boxHint=true; raceMsg('עצור על הסימון בצבע הקבוצה — שירות פיט',2600); } if(Math.abs(dBox)>60) H.boxHint=false; if(inBox&&!H.servicing&&!H.served&&!H.finished){ H.servicing=true; H.stop=pitStopPlan(R,H.wingDmg>0.05); H.service=H.stop.tot; H.stopT=0; raceMsg('PIT STOP — '+COMPOUNDS[R.pitCompound].name,2500); }
+    if(H.servicing){ H.service-=dt; if(H.stop){ H.stop.el+=dt; if(H.stop.slow>=0&&!H.stop.said&&H.stop.el>1.6){ H.stop.said=true; raceMsg('בעיה בגלגל '+['קדמי שמאלי','קדמי ימני','אחורי שמאלי','אחורי ימני'][H.stop.slow]+'!',2200,'bad'); } } H.hold=true; H.u=0; H.v=0; H.r=0; if(H.service<=0){ H.lastStop=H.stop?H.stop.tot:0; H.stop=null; H.servicing=false; H.hold=false; H.compound=R.pitCompound; H.tyreW=[0,0,0,0]; H.tyreT=H.tyreT.map(()=>COMPOUNDS[R.pitCompound].topt-14); H.wingDmg=0; H.floorDmg=0; H.pits++; H.served=true; raceMsg('GO GO GO · עצירה '+H.lastStop.toFixed(2)+' שנ׳',2200,'good'); } }
+  } else { H.inLane=false; H.pitLim=0; H.served=false; H.boxHint=false; if(H.servicing){ H.servicing=false; H.hold=false; H.stop=null; } }
   // finish handling for human
   if(H.finished&&R.state!=='finished'){ R.state='finished'; H.parked=false; raceMsg('🏁 סיום המירוץ — חוזר למוסך',3500,'good'); }
   if(R.state==='finished'&&!R.results){ if(R.mode==='race'){ if(R.finishOrder.length>=R.cars.length||R.t>H.finTime+25){ R.results=true; } } else if(R.mode==='quali'){ if(R.t>H.finTime+4){ R.results=true; } } else if(H.parked||R.t>H.finTime+180){ R.results=true; } }
@@ -1296,6 +1296,7 @@ function buildWorld(T){
       pl.position.set(-0.16,5.2,0); pl.rotation.y=-Math.PI/2; sg.add(pl); wg.add(sg); }
   }
   { const pm0=new THREE.Mesh(mergeParts(pitParts),lam(true)); pm0.castShadow=true; pm0.receiveShadow=true; wg.add(pm0); }
+  buildPitCrew(T,wg);
   // grandstands
   const standMat=new THREE.MeshStandardMaterial({color:0x2a2f38,roughness:0.92,metalness:0.02,side:THREE.DoubleSide}), roofMat=new THREE.MeshStandardMaterial({color:0xcfd3da,roughness:0.45,metalness:0.25,side:THREE.DoubleSide}), concMat=new THREE.MeshStandardMaterial({color:0x8a8e94,roughness:0.9,metalness:0.02,side:THREE.DoubleSide});
   const addStand=(s0,len,side,tiers,dist)=>{ const i0=Math.floor(s0/T.ds), n=Math.floor(len/T.ds);
@@ -1405,9 +1406,62 @@ addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
 function cycleCam(){ camMode=(camMode+1)%4; raceMsg('מצלמה: '+CAMS[camMode],1200); applyCamVis(); }
 function cycleERS(){ const H=RACE.H; H.ersMode=(H.ersMode+1)%3; raceMsg('ERS: '+['חסכוני','מאוזן','התקפי'][H.ersMode],1400); }
 function toggleAuto(){ const H=RACE.H; H.auto=!H.auto; raceMsg(H.auto?'תיבה אוטומטית':'תיבה ידנית (E / Q)',1500); }
+// ---- pit crew: 17 people per team box, animated by the car being serviced (instanced, cheap) ----
+// roles in the box frame: a = metres along the lane from the car centre (+ forward), o = metres sideways (+ toward the garage)
+const CREW_ROLES=(()=>{ const r=[]; for(const [a,sg,w] of [[1.8,-1,0],[1.8,1,1],[-1.8,-1,2],[-1.8,1,3]]){ r.push({k:'gun',w:w,a:a,o:sg*1.5,sg:sg}); r.push({k:'off',w:w,a:a-0.85,o:sg*1.8,sg:sg}); r.push({k:'on',w:w,a:a+0.85,o:sg*1.8,sg:sg}); }
+  r.push({k:'jackF',a:3.55,o:0,sg:0}); r.push({k:'jackR',a:-3.45,o:0,sg:0}); r.push({k:'wing',a:2.75,o:-1.25,sg:-1}); r.push({k:'wing',a:2.75,o:1.25,sg:1}); r.push({k:'chief',a:0.6,o:3.2,sg:1}); return r; })();
+let CREW=null;
+function buildPitCrew(T,wg){ const NT=TEAMS.length, NR=CREW_ROLES.length, hw=T.width/2, pD=pitLaneD(T), gD=hw+16.4;
+  const suitG=mergeParts([ {geo:new THREE.BoxGeometry(0.17,0.72,0.2),m:M4(-0.11,0.36,0)}, {geo:new THREE.BoxGeometry(0.17,0.72,0.2),m:M4(0.11,0.36,0)}, {geo:new THREE.BoxGeometry(0.46,0.62,0.27),m:M4(0,1.0,0)},
+    {geo:new THREE.BoxGeometry(0.12,0.56,0.14),m:M4(-0.3,0.98,-0.1,-0.5,0,0.12)}, {geo:new THREE.BoxGeometry(0.12,0.56,0.14),m:M4(0.3,0.98,-0.1,-0.5,0,-0.12)}, {geo:new THREE.BoxGeometry(0.18,0.08,0.3),m:M4(-0.11,0.04,-0.04),color:0x111111}, {geo:new THREE.BoxGeometry(0.18,0.08,0.3),m:M4(0.11,0.04,-0.04),color:0x111111} ]); const headG=new THREE.SphereGeometry(0.15,12,9); headG.scale(1,1.05,1.12); const tyreG=new THREE.CylinderGeometry(0.33,0.33,0.34,14); tyreG.rotateZ(Math.PI/2); const liteG=new THREE.BoxGeometry(0.5,0.32,0.18);
+  const sm=new THREE.MeshStandardMaterial({roughness:0.75,metalness:0.02,vertexColors:true}), hm=new THREE.MeshStandardMaterial({roughness:0.3,metalness:0.1}), tm=new THREE.MeshStandardMaterial({color:new THREE.Color(0x151618).convertSRGBToLinear(),roughness:0.85}), lm=new THREE.MeshBasicMaterial();
+  const suits=new THREE.InstancedMesh(suitG,sm,NT*NR), heads=new THREE.InstancedMesh(headG,hm,NT*NR), tyres=new THREE.InstancedMesh(tyreG,tm,NT*8), lites=new THREE.InstancedMesh(liteG,lm,NT);
+  [suits,heads,tyres,lites].forEach(m=>{ m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled=false; wg.add(m); }); suits.castShadow=true;
+  const C=c=>new THREE.Color(c).convertSRGBToLinear(); const box=[], poles=[];
+  for(let t=0;t<NT;t++){ const sb=pitBoxS(T,t), team=C(TEAMS[t].c), dark=C(0x202226);
+    const P=(a,o)=>{ const q=trackPos(T,sb+a,pD+o); return {x:q.x,z:q.z,y:elevAt(T,sb+a),psi:q.psi}; };
+    const roles=CREW_ROLES.map((r,i)=>{ const row=i%2, col=Math.floor(i/2); const idle=P(-4+col*0.95,gD-pD+0.6+row*1.1); return {r:r,idle:idle,work:P(r.a,r.o)}; });
+    for(let i=0;i<NR;i++){ suits.setColorAt(t*NR+i,CREW_ROLES[i].k==='chief'?C(0xe9ecef):team); heads.setColorAt(t*NR+i,i%3===0?team:dark); }
+    const lp=P(4.6,2.7); poles.push({geo:new THREE.BoxGeometry(0.12,2.6,0.12),m:M4(lp.x,lp.y+1.3,lp.z),color:0x2b2e33}); poles.push({geo:new THREE.BoxGeometry(0.12,0.12,1.4),m:M4(lp.x,lp.y+2.55,lp.z,0,-lp.psi+Math.PI/2,0),color:0x2b2e33});
+    box.push({roles:roles,k:0,lite:P(4.6,1.95),litC:-1,dirty:true,svc:null,done:false,nT:0}); }
+  { const pm=new THREE.Mesh(mergeParts(poles),lam(true)); wg.add(pm); }
+  CREW={suits,heads,tyres,lites,box,NT,NR}; for(let t=0;t<NT;t++) crewPose(t,0); }
+// a stop: ~2.0-2.5 s, a slow wheel now and then, +6.5 s for a new front wing
+function pitStopPlan(R,wing){ const st={tot:2.0+R.rnd()*0.5,el:0,wing:!!wing,slow:-1}; if(R.rnd()<0.07){ st.slow=Math.floor(R.rnd()*4); st.tot+=1.2+R.rnd()*2.6; } if(wing) st.tot+=6.5; return st; }
+function stopJack(st){ if(!st) return 0; const e=st.el, d=st.tot-e; return CLAMP(Math.min(e/0.22,(d-0.08)/0.25),0,1); }
+const _cm=new THREE.Matrix4(), _cq=new THREE.Quaternion(), _ce=new THREE.Euler(), _cv=new THREE.Vector3(), _cs=new THREE.Vector3();
+function crewSet(mesh,i,x,y,z,yaw,sx,sy,sz){ _ce.set(0,yaw,0); _cq.setFromEuler(_ce); _cv.set(x,y,z); _cs.set(sx,sy,sz); _cm.compose(_cv,_cq,_cs); mesh.setMatrixAt(i,_cm); }
+function crewPose(t,time){ const Cw=CREW, b=Cw.box[t], k=b.k, st=b.svc, NR=Cw.NR; const sm=k*k*(3-2*k);
+  const wingOn=st&&st.wing, p=st?st.el:0, wheelsOff=st&&p>0.35, wheelsOn=st&&p>(st.tot-0.7);
+  for(let i=0;i<NR;i++){ const R0=b.roles[i], r=R0.r; let kk=sm; if(r.k==='wing'&&!wingOn) kk=0; if(r.k==='chief') kk=Math.min(1,sm*1.4);
+    const x=R0.idle.x+(R0.work.x-R0.idle.x)*kk, z=R0.idle.z+(R0.work.z-R0.idle.z)*kk, y=R0.idle.y+(R0.work.y-R0.idle.y)*kk; const psi=R0.work.psi;
+    let crouch=1, bob=0; if(st&&kk>0.9){ if(r.k==='gun'){ crouch=0.62; if(r.w===st.slow&&p<st.tot-0.6) bob=Math.sin(p*26)*0.06; } else if(r.k==='off'||r.k==='on') crouch=0.8; else if(r.k==='jackF'||r.k==='jackR') crouch=0.75+0.2*(1-stopJack(st)); else if(r.k==='wing') crouch=0.7; }
+    const yaw=-psi+(r.sg?(r.sg>0?-Math.PI/2:Math.PI/2):(r.a>0?Math.PI:0))*kk;
+    crewSet(Cw.suits,t*NR+i,x,y+bob,z,yaw,1,crouch,1); crewSet(Cw.heads,t*NR+i,x,y+1.31*crouch+0.15+bob,z,yaw,1,1,1);
+    if(r.k==='off'||r.k==='on'){ const ti=t*8+r.w*2+(r.k==='on'?0:1); const show=r.k==='on'?!(wheelsOn||b.done):(wheelsOff||b.done); const hy=r.k==='on'?0.75*crouch:0.4; crewSet(Cw.tyres,ti,x,y+hy,z,-psi,show&&kk>0.02?1:0.001,show&&kk>0.02?1:0.001,show&&kk>0.02?1:0.001); } }
+  Cw.suits.instanceMatrix.needsUpdate=true; Cw.heads.instanceMatrix.needsUpdate=true; Cw.tyres.instanceMatrix.needsUpdate=true;
+  const L=b.lite; const lc=st?0xff2a1a:(b.done&&b.nT>0?0x22ff44:0x2a2c30); if(lc!==b.litC){ b.litC=lc; Cw.lites.setColorAt(t,new THREE.Color(lc)); if(Cw.lites.instanceColor) Cw.lites.instanceColor.needsUpdate=true; }
+  crewSet(Cw.lites,t,L.x,L.y+2.3,L.z,-L.psi+Math.PI/2,1,1,1); Cw.lites.instanceMatrix.needsUpdate=true; }
+// per frame: find the car each box is waiting for / serving and move its crew
+function updatePitCrew(R,T,dt){ const Cw=CREW; if(!Cw||!T.pitSpec) return; const Lt=T.N*T.ds, NT=Cw.NT; const want=new Array(NT).fill(0), svc=new Array(NT).fill(null);
+  const H=R.H; if(H){ const t=H.team%NT; if(H.servicing){ want[t]=1; svc[t]=H.stop; } else if(H.inLane||H.autoPit==='in'){ const dB=((H.pitTeamS-H.s)%Lt+Lt)%Lt; if(dB<220&&!H.served) want[t]=1; } }
+  for(const A of R.ais){ const t=A.team%NT; if(A.pitState===3){ want[t]=1; svc[t]=A.stop; } else if(A.pitState===2||A.pitState===1){ const dB=((pitBoxS(T,t)-A.s)%Lt+Lt)%Lt; if(dB<220) want[t]=1; } }
+  for(let t=0;t<NT;t++){ const b=Cw.box[t]; const k0=b.k; b.k=CLAMP(b.k+(want[t]?1:-1)*dt/(want[t]?1.1:2.2),0,1); const was=b.svc; b.svc=svc[t]||null;
+    if(was&&!b.svc){ b.done=true; b.nT=1.4; } if(b.nT>0) b.nT-=dt; if(b.done&&b.k<0.03&&!want[t]) b.done=false; if(b.svc) b.done=false;
+    if(b.k!==k0||b.svc||was||b.nT>0||b.dirty){ b.dirty=b.nT>0; crewPose(t,R.t); } } }
+// ---- pit strategy: time lost in the pit lane and where you would rejoin ----
+function pitLossEst(R){ const T=R.T; if(R._loss!==undefined) return R._loss; const g=pitGeo(T), N=T.N, ds=T.ds, A=R.ais[Math.min(3,R.ais.length-1)]; if(!A||!A.prof){ R._loss=22; return 22; }
+  let tr=0; const i0=Math.floor(g.a/ds); for(let j=0;j*ds<g.len;j++){ tr+=ds/Math.max(5,A.prof[(i0+j)%N]); } const vin=Math.max(30,A.prof[i0%N]), vout=Math.max(30,A.prof[(i0+Math.floor(g.len/ds))%N]), VL=22.2;
+  const tp=g.limIn/((vin+VL)/2)+(g.limOut-g.limIn)/VL+(g.len-g.limOut)/((VL+vout)/2)+2.3+1.8; R._loss=Math.max(8,tp-tr); return R._loss; }
+function lapTimeEst(R){ const H=R.H; if(H.lastLap) return H.lastLap; const A=R.ais[0]; if(R._lapEst) return R._lapEst; let t=0; if(A&&A.prof) for(let i=0;i<R.T.N;i++) t+=R.T.ds/Math.max(5,A.prof[i]); R._lapEst=t||90; return R._lapEst; }
+function pitRejoin(R,extra){ const H=R.H, o=R.order||[], loss=pitLossEst(R)+(extra||0), vs=R.T.N*R.T.ds/lapTimeEst(R); let pos=Math.max(1,o.indexOf(H)+1), ahead=null;
+  for(const c of o){ if(c===H||c.finished) continue; const gap=(H.prog-c.prog)/vs; if(gap>0&&gap<loss) pos++; }
+  let best=1e9; for(const c of o){ if(c===H||c.finished) continue; const gap=(c.prog-H.prog)/vs+loss; if(gap>0&&gap<best){ best=gap; ahead=c; } } return {pos:Math.min(pos,o.length||pos),loss:loss,ahead:ahead,gap:best<1e9?best:null}; }
+function recCompound(R){ const T=R.T, wet=T.wx?T.wx.wet:0, rc=rainCompoundFor(wet); if(rc) return rc; const left=Math.max(0,R.totalLaps-(R.H.lapsDone||0)); const f=left/Math.max(1,R.totalLaps); return f<=0.35?'soft':(f<=0.6?'medium':'hard'); }
 function requestBox(){ const R=RACE,H=R&&R.H; if(!running||!H||!(R.state==='racing'||R.state==='flying')) return; if(H.servicing) return;
   if(H.boxReq||H.autoPit){ H.boxReq=false; H.autoPit=null; raceMsg('בוטל — לא נכנסים לפיט',1800); return; }
-  H.boxReq=true; raceMsg('BOX BOX — נכנסים לפיט בכניסה הבאה · '+COMPOUNDS[R.pitCompound].name,2600,'good'); }
+  H.boxReq=true; raceMsg('BOX BOX — נכנסים לפיט בכניסה הבאה · '+COMPOUNDS[R.pitCompound].name,2600,'good');
+  if(R.mode==='race'&&typeof ENG!=='undefined'&&ENG.on()){ const rj=pitRejoin(R,H.wingDmg>0.05?6.5:0), an=rj.ahead?(rj.ahead.code||rj.ahead.name||''):''; ENG.say(L('קיבלתי, בוקס. צמיג '+ENG.cmp(R.pitCompound)+(H.wingDmg>0.05?' וכנף חדשה':'')+'. צפי לחזור במקום '+rj.pos+(an?', מאחורי '+an:'')+'.','Copy, box box. '+ENG.cmp(R.pitCompound)+' tyres'+(H.wingDmg>0.05?' and a new wing':'')+'. You should rejoin P'+rj.pos+(an?', behind '+an:'')+'.'),3); } }
 // automatic pit stop: takes the car ~260 m before the entry, follows the pit path, stops in the team box, drives out; control returns after the exit
 function autoPitInput(H,T,R){ const Lt=T.N*T.ds, g=pitGeo(T), hw=T.width/2; const nr=trackNearest(T,H.x,H.z,H.hint), s=nr.s, x=pitX(T,s), toEntry=((g.a-s)%Lt+Lt)%Lt;
   if(!H.autoPit){ if(H.boxReq&&x<0&&toEntry<260){ H.autoPit='in'; raceMsg('פיט אוטומטי — המכונית נכנסת למוסך',2000); } else return null; }
@@ -1718,7 +1772,7 @@ function updateHUD(dt){
   // warnings
   let w=[]; if(H.wingDmg>0.12) w.push('נזק לכנף '+Math.round(H.wingDmg*100)+'%'); if(Math.max(...H.tyreT)>cp.topt+26) w.push('צמיגים מתחממים'); if(Math.max(...H.tyreW)>0.7) w.push('צמיגים שחוקים — פיט!'); if(R.mode==='race'&&H.fuel<2.0&&H.fuel>0) w.push('דלק נמוך'); if(H.surf==='grass') w.push('מחוץ לטראק'); if(H.inLane) w.push('פיט ליין — מגביל 80');
   $('warn').innerHTML=w.map(x=>'<div>'+x+'</div>').join('');
-  $('pitnext').textContent=R.mode==='race'?('צמיג לפיט (T): '+COMPOUNDS[R.pitCompound].name+'  ·  פיטים: '+H.pits):'';
+  if(R.mode==='race'){ if(!R._rjT||R.t-R._rjT>0.5){ R._rjT=R.t; R._rj=pitRejoin(R,H.wingDmg>0.05?6.5:0); } const rj=R._rj; $('pitnext').textContent='פיט (P) · צמיג (T): '+COMPOUNDS[R.pitCompound].name+(H.wingDmg>0.05?' + כנף':'')+'  ·  אובדן ~'+Math.round(rj.loss)+' שנ׳ → מקום '+rj.pos+'  ·  פיטים: '+H.pits+(H.lastStop?'  ·  עצירה אחרונה '+H.lastStop.toFixed(1)+' שנ׳':''); } else $('pitnext').textContent='';
   $('mode').textContent=(CFG.tilt?(tilt.got?'TILT '+Math.round(tilt.roll-tilt.r0)+'° / '+Math.round(tilt.pitch-tilt.p0)+'° · ':'NO TILT SENSOR · '):'')+(H.auto?'AUTO':'MANUAL')+' · ERS '+['LOW','BAL','HIGH'][H.ersMode]+' · BB '+Math.round(H.brakeBias*100)+(R.T.wx?' · '+Math.round(R.T.wx.air)+'°'+(R.T.wx.wet?' RAIN':''):'')+(H.autoPit?' · AUTO PIT':(H.boxReq?' · BOX':''));
   // lights
   const lights=$('lightsPanel').children; const L=(R.state==='lights')?R.lights:0; $('lightsPanel').style.display=(R.state==='lights')?'flex':'none'; for(let i=0;i<5;i++) lights[i].className='lt'+(i<L?' on':''); if(R.state==='lights'&&L!==lastLights){ lastLights=L; if(L>0) beep(520,0.12,0.09); } if(R.state==='racing'&&lastLights!==-1){ lastLights=-1; beep(900,0.25,0.1); }
@@ -1917,7 +1971,7 @@ ENG.tenths=['','עשירית שנייה','שתי עשיריות','שלוש עש�
 ENG.gap=function(g){ const he=ENG.isHe();
   if(g<0.1) return he?'ממש צמוד':'right on his gearbox'; if(g<1) return he?(ENG.tenths[Math.max(1,Math.round(g*10))]||'פחות משנייה'):('point '+Math.max(1,Math.round(g*10))); if(g>=60) return he?'יותר מדקה':'over a minute';
   return he?(g.toFixed(1).replace(/\.0$/,'')+' שניות'):(g.toFixed(1).replace(/\.0$/,'')+' seconds'); };
-ENG.cmp=function(k){ return ENG.isHe()?({soft:'רך',medium:'בינוני',hard:'קשה'}[k]||k):k; };
+ENG.cmp=function(k){ return ENG.isHe()?({soft:'רך',medium:'בינוני',hard:'קשה',inter:'אינטר',wet:'גשם'}[k]||k):({inter:'intermediate',wet:'full wet'}[k]||k); };
 ENG.lapTime=function(lt){ const m=Math.floor(lt/60), s=lt-m*60; return ENG.isHe()?((m===1?'דקה':m+' דקות')+' ו'+s.toFixed(1)+' שניות'):(m+' '+(m===1?'minute':'minutes')+' '+s.toFixed(1)); };
 ENG.trk=function(T){ return ENG.isHe()?({monza:'מונצה',monaco:'מונקו',silverstone:'סילברסטון',spa:'ספא'}[T.key]||T.name):T.name; };
 ENG.posWord=function(p){ return L('מקום '+p,'P'+p); };
@@ -1926,7 +1980,7 @@ ENG.onMsg=function(t,kind){
   const R=RACE; if(!R||!R.H||!ENG.on()) return; t=String(t); const H=R.H;
   if(/^PIT LANE/.test(t)){ if(ENG.can('pitln',45)) ENG.say(ENG.P(['נכנסת לנתיב הפיט. מגביל מהירות פעיל. עצור על הסימון בצבע הקבוצה.','פיט, פיט. מגביל פעיל, עצור על הסימון שלנו.'],['Pit lane open, limiter on. Stop on our marker.','Box, box. Limiter is on, stop on the team marking.']),2); }
   else if(/^PIT STOP/.test(t)){ ENG.say(L('עצירה! מחליפים לצמיג '+ENG.cmp(R.pitCompound)+(H.wingDmg>0.05?', ומחליפים גם כנף.':'.'),'Stopped! Fitting '+ENG.cmp(R.pitCompound)+' tyres'+(H.wingDmg>0.05?' and a new front wing.':'.')),3); }
-  else if(/^GO GO GO/.test(t)){ if(R.t-R.goTime<2.5) ENG.say(L('ירוק ירוק ירוק! קדימה!','Lights out! Go go go!'),3); else ENG.say(ENG.P(['סיימנו, תצא תצא!','צמיגים חדשים, תן גז!'],['Done, go go go!','New tyres on. Push, push!']),3); }
+  else if(/^GO GO GO/.test(t)){ if(R.t-R.goTime<2.5) ENG.say(L('ירוק ירוק ירוק! קדימה!','Lights out! Go go go!'),3); else { const st=H.lastStop?H.lastStop.toFixed(1):''; ENG.say(st?L('עצירה של '+st+' שניות. תצא, תצא! צמיגים חדשים, תן גז.','That was a '+st+' second stop. Go, go! New tyres, push.'):ENG.P(['סיימנו, תצא תצא!','צמיגים חדשים, תן גז!'],['Done, go go go!','New tyres on. Push, push!']),3); } }
   else if(/^PIT SPEEDING/.test(t)) ENG.say(L('מהירות יתר בנתיב הפיט. חמש שניות עונש.','Speeding in the pit lane. Five second penalty.'),3);
   else if(/^JUMP START/.test(t)) ENG.say(L('זינוק גנוב. חמש שניות עונש.','Jump start. Five second penalty.'),3);
   else if(/^CONTACT/.test(t)){ if(ENG.can('contact',6)) ENG.say(ENG.P(['מגע! בדוק נזק.','מגע עם רכב! אתה בסדר?'],['Contact! Check the damage.','Contact with a car! Are you okay?']),3,'S'); }
@@ -1967,7 +2021,9 @@ ENG.update=function(dt){
   if(live&&ENG.t1>1){ ENG.t1=0; const w=H.tyreW.reduce((s,x)=>s+x,0)/4, cp=COMPOUNDS[H.compound]; const tmax=Math.max.apply(null,H.tyreT), tavg=H.tyreT.reduce((s,x)=>s+x,0)/4;
     if(w<0.12){ ENG.fl.w1=0; ENG.fl.w2=0; }
     if(w>0.45&&!ENG.fl.w1){ ENG.fl.w1=1; ENG.say(L('הצמיגים מתחילים להתבלות. נהל אותם.','Tyres are starting to wear. Manage them.'),1); }
-    if(w>0.7&&!ENG.fl.w2){ ENG.fl.w2=1; ENG.say(L('בלאי צמיגים גבוה. שקול עצירה בפיט.','Tyre wear is high. Consider boxing.'),2); }
+    if(w>0.7&&!ENG.fl.w2){ ENG.fl.w2=1; if(R.mode==='race'&&!H.boxReq&&!H.inLane&&R.totalLaps-(H.lapsDone||0)>=2){ R.pitCompound=recCompound(R); const rj=pitRejoin(R); ENG.say(L('בוקס, בוקס. הצמיגים גמורים. לחץ P, נלביש '+ENG.cmp(R.pitCompound)+'. תחזור במקום '+rj.pos+'.','Box, box. The tyres are gone. Press P, we fit the '+ENG.cmp(R.pitCompound)+'. You rejoin P'+rj.pos+'.'),3); raceMsg('המהנדס: BOX — לחץ P · '+COMPOUNDS[R.pitCompound].name,4000); } else ENG.say(L('בלאי צמיגים גבוה. שקול עצירה בפיט.','Tyre wear is high. Consider boxing.'),2); }
+    if(R.mode==='race'&&!H.boxReq&&!H.inLane&&!H.finished&&R.T.wx&&R.totalLaps-(H.lapsDone||0)>=1){ const wet=R.T.wx.wet, onRain=!!cp.rain, need=wet>0.35&&!onRain?'rain':(wet<0.12&&onRain?'dry':null);
+      if(need&&ENG.can('wxbox',60)){ R.pitCompound=recCompound(R); ENG.say(need==='rain'?L('המסלול נרטב. בוקס, בוקס, לצמיגי '+ENG.cmp(R.pitCompound)+'. לחץ P.','Track is getting wet. Box, box for '+ENG.cmp(R.pitCompound)+'. Press P.'):L('המסלול מתייבש. בוקס לסליקים, '+ENG.cmp(R.pitCompound)+'. לחץ P.','Track is drying. Box for slicks, '+ENG.cmp(R.pitCompound)+'. Press P.'),3); raceMsg('המהנדס: BOX — לחץ P · '+COMPOUNDS[R.pitCompound].name,4000); } }
     if(tmax>cp.topt+24&&H.u>35&&ENG.can('hot',70)) ENG.say(L('הצמיגים חמים מדי. תרגע בכניסה לפניות.','Tyres are overheating. Ease off on corner entry.'),1);
     else if(tavg<cp.topt-26&&H.u>30&&R.t-(R.goTime||0)>25&&ENG.can('cold',90)) ENG.say(L('הצמיגים קרים. תחמם אותם, תעשה זגזוגים.','Tyres are cold. Weave and get some temperature in them.'),1);
     if(H.fuel<3&&!ENG.fl.fuel&&race){ ENG.fl.fuel=1; ENG.say(L('מפלס הדלק נמוך. תנהל את ההאצות.','Fuel is low. Manage your throttle.'),2); }
@@ -2123,7 +2179,7 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
       if(H.parked){ inp2={thr:0,brk:0,steer:0,kbd:false}; H.u=0; H.v=0; H.r=0; H.hold=true; }
       else if(H.pk){ inp2={thr:0,brk:0,steer:0,kbd:false}; }
       else { const gd=garageDrive(H,T); if(gd.park){ startPark(H,T); inp2={thr:0,brk:0,steer:0,kbd:false}; } else inp2=gd; } }
-    if(H.servicing){ inp2={thr:0,brk:1,steer:0}; }
+    if(H.servicing){ inp2={thr:0,brk:0,steer:0}; H.gear=1; }   /* in the box the car sits in first, not reverse */
     acc+=dt; let n=0; const prevWall=H.wall;
     if(H.pk){ parkStep(H,T,dt); acc=0; }
     else { while(acc>=1/240&&n<8){ stepCar(H,inp2,1/240,T); acc-=1/240; n++; } if(acc>1/60) acc=0; }
@@ -2133,10 +2189,11 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   // visuals human
   const o0=carObjs[0]; const ay=CLAMP(H.ay,-45,45), ax=CLAMP(H.ax,-30,30);
   H.spinV=(H.spinV||0)-(Math.max(0,H.u)/0.35)*dt; const kb=H.surf==='kerb'?Math.sin(R.t*70)*0.012:0;
-  ey=H.elev||0; const hw2=T.width/2+1.4, bH=T.bank?-Math.tan(bankAt(T,H.s||0))*CLAMP(H.d||0,-hw2,hw2):0; H.bankH=bH; o0.u=H.u; setCarCompound(o0,H.compound); placeCar(o0,H.x,H.z,H.psi,H.steer,H.spinV,H.brk,kb+ey+bH,ax*0.0016+Math.atan(H.slopeV||0)*0.9,ay*0.0011-(H.bank||0));
+  ey=H.elev||0; const hw2=T.width/2+1.4, bH=T.bank?-Math.tan(bankAt(T,H.s||0))*CLAMP(H.d||0,-hw2,hw2):0; H.bankH=bH; o0.u=H.u; setCarCompound(o0,H.compound); placeCar(o0,H.x,H.z,H.psi,H.steer,H.spinV,H.brk,kb+ey+bH+0.07*stopJack(H.servicing&&H.stop),ax*0.0016+Math.atan(H.slopeV||0)*0.9,ay*0.0011-(H.bank||0));
   if(o0.blob) o0.blob.position.y=0.09-kb;
   // AI visuals
-  for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; setCarCompound(o,A.compound); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s)-(T.bank?Math.tan(bankAt(T,A.s))*CLAMP(A.d,-T.width/2-1.4,T.width/2+1.4):0),Math.atan(slopeAt(T,A.s))*0.9,-bankAt(T,A.s)); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
+  updatePitCrew(R,T,dt);
+  for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; setCarCompound(o,A.compound); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s)+(A.pitState===3?0.07*stopJack(A.stop):0)-(T.bank?Math.tan(bankAt(T,A.s))*CLAMP(A.d,-T.width/2-1.4,T.width/2+1.4):0),Math.atan(slopeAt(T,A.s))*0.9,-bankAt(T,A.s)); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
   // ghost
   if(ghostObj){ const g=R.ghostBest; if(g&&H.timing&&g.length>2){ const el=R.t-H.lapStart; const k=Math.floor(el/0.05); if(k<g.length){ const p=g[k]; ghostObj.grp.visible=true; placeCar(ghostObj,p[0],p[1],p[2],0,0,0,ey+0.02); } else ghostObj.grp.visible=false; } else ghostObj.grp.visible=false; }
   // multiplayer peers + telemetry
