@@ -311,6 +311,8 @@ function rainSetup(wet){ if(rainObj){ scene.remove(rainObj); rainObj.geometry.di
   rainObj=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xaab6c4,transparent:true,opacity:0.35+0.3*wet,depthWrite:false})); rainObj.frustumCulled=false; rainObj.userData.n=n; scene.add(rainObj); }
 function updateRain(dt){ if(!rainObj) return; const a=rainObj.geometry.attributes.position.array, n=rainObj.userData.n, fall=30*dt; rainObj.position.set(camera.position.x,camera.position.y-12,camera.position.z);
   for(let i=0;i<n;i++){ const k=i*6; a[k+1]-=fall; a[k+4]-=fall; if(a[k+1]<0){ a[k+1]+=40; a[k+4]+=40; } } rainObj.geometry.attributes.position.needsUpdate=true; }
+// curvature toward the given side (>0 only when that side is the inside of the corner), strongest over +-12 m
+function insideK(T,s,d){ const N=T.N, i0=Math.floor(s/T.ds); let m=0; for(let q=-6;q<=6;q++){ const k=T.k[((i0+q)%N+N)%N]*(d>0?1:-1); if(k>m) m=k; } return m; }
 function roomAt(T,i,side){ if(!T.clrR) return 1e9; i=((i%T.N)+T.N)%T.N; return (side>0?T.clrR:T.clrL)[i]; }
 // what the AI speed profile is computed on: the real race line when the circuit has one, otherwise the centreline
 function aiTrack(T){ return T.kAI?{N:T.N,ds:T.ds,k:T.kAI,slope:T.slope,bank:T.bank}:T; }
@@ -542,7 +544,8 @@ function surfaceAt2(T,s,d){ // shared surface classifier (used by physics too)
   return {name:'grass',mu:0.40,drag:0.03};
 }
 function wallDist(T,s,d){ const hw=T.width/2; let w=hw+1.4+(T.grass?5.5:0.6)+T.wall; const pit=d>0&&inPitZone(T,s); if(pit) w=Math.max(w,pitWallD(T));
-  if(T.clrR){ const c=roomAt(T,Math.floor(s/T.ds),d>0?1:-1)-0.6; if(c<w&&(!pit||c>pitLaneD(T)+2.5)) w=Math.max(hw+2.0,c); } return w; }
+  if(T.clrR){ const c=roomAt(T,Math.floor(s/T.ds),d>0?1:-1)-0.6; if(c<w&&(!pit||c>pitLaneD(T)+2.5)) w=Math.max(hw+2.0,c); }
+  { const k=insideK(T,s,d); if(k>1e-4&&w>0.8/k&&!pit) w=Math.max(hw+2.0,0.8/k); } /* inside of a hairpin */ return w; }
 
 function buildProfile(T,mu,pw){ pw=pw||1; const N=T.N,v=new Float32Array(N); const sl=T.slope||new Float32Array(N); const kq=0.5*1.2*3.7*0.97/(798+55);
   for(let i=0;i<N;i++){ const ka=Math.abs(T.k[i]); const tb=T.bank?T.bank[i]*Math.sign(T.k[i]||1):0; const cb=Math.cos(tb), sb=Math.sin(tb);
@@ -1271,7 +1274,7 @@ function buildWorld(T){
   // grandstands
   const standMat=new THREE.MeshStandardMaterial({color:0x2a2f38,roughness:0.92,metalness:0.02,side:THREE.DoubleSide}), roofMat=new THREE.MeshStandardMaterial({color:0xcfd3da,roughness:0.45,metalness:0.25,side:THREE.DoubleSide}), concMat=new THREE.MeshStandardMaterial({color:0x8a8e94,roughness:0.9,metalness:0.02,side:THREE.DoubleSide});
   const addStand=(s0,len,side,tiers,dist)=>{ const i0=Math.floor(s0/T.ds), n=Math.floor(len/T.ds);
-    for(let k=0;k<n;k+=3){ const ii=i0+k; if(roomAt(T,ii,side)<wallDist(T,ii*T.ds,side)+dist+tiers*1.5+3) return; } /* no room: another part of the circuit is there */ const idxs=[]; for(let k=0;k<n;k++) idxs.push((i0+k+N)%N); const inN=(i)=>idxs.indexOf(i)>=0; const set={}; idxs.forEach(i=>set[i]=1); const msk=(i)=>set[i]===1;
+    for(let k=0;k<n;k+=3){ const ii=i0+k; if(roomAt(T,ii,side)<wallDist(T,ii*T.ds,side)+dist+tiers*1.5+3) return; } /* no room: another part of the circuit is there */ const idxs=[]; for(let k=0;k<n;k++) idxs.push((i0+k+N)%N); const inN=(i)=>idxs.indexOf(i)>=0; const set={}; idxs.forEach(i=>set[i]=1); const msk=(i)=>set[i]===1&&insideK(T,i*T.ds,side)*(wallDist(T,i*T.ds,side)+dist+tiers*1.5+2)<0.6;
     for(let t=0;t<tiers;t++){ const d0=(wallDist(T,s0,side)+dist+t*1.5)*side, y0=1.2+t*1.15; const A=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0), B=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+t*1.5)*side,y0+1.15), C=i=>pointAt(T,i,(wallDist(T,i*T.ds,side)+dist+(t+1)*1.5)*side,y0+1.15);
       const g1=stripGeo(T,A,B,null,msk,32,true), g2=stripGeo(T,B,C,null,msk); const m1=new THREE.Mesh(g1,standMat); wg.add(m1); wg.add(new THREE.Mesh(g2,concMat)); }
     const topY=1.2+tiers*1.15, dd=(i)=>wallDist(T,i*T.ds,side)+dist+tiers*1.5;
