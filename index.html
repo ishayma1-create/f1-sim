@@ -374,10 +374,13 @@ function newCar(T,o){
   o=o||{}; const cmp=o.compound||'soft';
   return { x:0,z:0,psi:0,u:0,v:0,r:0, steer:0, steerIn:0, thr:0,brk:0, gear:1, rpm:CAR.rpmIdle, shiftT:0, auto:true,
     tyreT:(function(){const t=COMPOUNDS[cmp].topt-5;return [t,t,t,t];})(), tyreW:[0,0,0,0], compound:cmp, fuel:o.fuel||60, ers:CAR.ersCap*0.9, ersMode:1, drsOpen:false, drsAvail:false,
-    wingDmg:0, floorDmg:0, ax:0, ay:0, aeroDown:0, slipF:0, slipR:0, lockF:false, spin:false, offTrack:0, surf:'asphalt', wall:false, impact:0,
+    wingDmg:0, floorDmg:0, punct:[0,0,0,0], ax:0, ay:0, aeroDown:0, slipF:0, slipR:0, lockF:false, spin:false, offTrack:0, surf:'asphalt', wall:false, impact:0,
     brakeBias:0.58, assistABS:true, assistTC:true, assistSteer:true, mode:o.mode||'race', hint:0, d:0, s:0, speedKmh:0, kerb:0,
     lapDist:0, grip:1, dragMul:1, boost:false, power:1, hold:false };
 }
+function dmgRnd(){ return (typeof RACE!=='undefined'&&RACE&&RACE.rnd)?RACE.rnd():Math.random(); }
+const WHEEL_HE=['קדמי שמאלי','קדמי ימני','אחורי שמאלי','אחורי ימני'];
+function punctureTyre(car,i,why){ if(!car.punct||car.punct[i]) return; car.punct[i]=1; car.punctNew={i:i,why:why}; }
 function tyreGrip(car,i0,i1){ // average grip multiplier for two tyres (temperature window + wear)
   const cp=COMPOUNDS[car.compound]; let g=0; for(let k=i0;k<=i1;k++){ const dt=(car.tyreT[k]-cp.topt)/32; const tf=CLAMP(1-0.30*dt*dt,0.55,1.0); const w=car.tyreW[k];
     const wf=1-0.16*w-(w>0.72?Math.pow((w-0.72)/0.28,2)*0.28:0); g+=tf*CLAMP(wf,0.5,1); } return cp.mu*g/(i1-i0+1);
@@ -432,7 +435,7 @@ function stepCar(car,inp,dt,T){
   rpm=wheelW*RATIO[car.gear-1]*60/(2*Math.PI); car.rpm=Math.max(C.rpmIdle,Math.min(C.rpmMax+200,rpm)); const rpmEff=Math.max(car.rpm,5200);
   // ----- aero (DRS reduces rear-wing drag/downforce) -----
   const vAir=(T.wx&&T.wx.windSpd)?Math.max(0,vms-T.wx.windSpd*Math.cos(T.wx.windTo-car.psi)):vms; const q=0.5*C.rho*vAir*vAir; /* head wind adds drag and downforce, tail wind takes them away */ const drs=car.drsOpen?1:0; const dmgW=car.wingDmg;
-  const CLA=C.CLA*(1-0.55*0.3*drs)*(1-0.30*dmgW)*(1-0.10*car.floorDmg), CdA=C.CdA*(1-0.27*drs)*car.dragMul;
+  const CLA=C.CLA*(1-0.55*0.3*drs)*(1-0.30*dmgW)*(1-0.10*car.floorDmg), CdA=C.CdA*(1-0.27*drs)*car.dragMul*(1+0.07*dmgW+0.03*car.floorDmg+0.05*((car.punct&&(car.punct[0]+car.punct[1]+car.punct[2]+car.punct[3]))||0)); /* broken bodywork and a flailing tyre add drag */
   const down=q*CLA, drag=q*CdA; car.aeroDown=down;
   const aeroF=C.aeroFront*(1-0.4*drs*0.2)*(1-0.55*dmgW*C.aeroFront/C.aeroFront*0.6);
   // ----- axle loads incl. longitudinal transfer -----
@@ -447,7 +450,7 @@ function stepCar(car,inp,dt,T){
   const loadSens=(F)=>Math.pow(F/2600,-0.08);
   const relPsi=car.psi-(T.psi?T.psi[nr.i]:0), cRel=Math.cos(relPsi), sRel=Math.sin(relPsi);
   const Fm=[0,0,0,0];
-  for(let i=0;i<4;i++){ const sw=(i===0&&false)?sf:surfaceAt2(T,nr.s,nr.d+WX[i]*sRel+WY[i]*cRel); Fm[i]=tyreGrip(car,i,i)*sw.mu*(car.grip||1)*wetGrip(T,sw,car.compound)*loadSens(Fzw[i])*Fzw[i]*(i>=2?1.04:1); }
+  for(let i=0;i<4;i++){ const sw=(i===0&&false)?sf:surfaceAt2(T,nr.s,nr.d+WX[i]*sRel+WY[i]*cRel); Fm[i]=tyreGrip(car,i,i)*sw.mu*(car.grip||1)*wetGrip(T,sw,car.compound)*loadSens(Fzw[i])*Fzw[i]*(i>=2?1.04:1)*(car.punct&&car.punct[i]?0.32:1); }
   const FmaxF=Fm[0]+Fm[1], FmaxR=Fm[2]+Fm[3];
   // ----- brakes (rear/front bias, optional ABS) -----
   let demand=car.brk*C.brakeMax, FbF=demand*car.brakeBias, FbR=demand*(1-car.brakeBias);
@@ -485,7 +488,8 @@ function stepCar(car,inp,dt,T){
   car.slipF=(alw[0]+alw[1])/2; car.slipR=(alw[2]+alw[3])/2;
   // resistive forces
   const roll=C.frr*m*g*(vms>0.1?1:0)+sf.drag*m*g*vms/20;
-  const FdragTot=drag+roll;
+  let pDrag=0; if(car.punct) for(let i=0;i<4;i++) if(car.punct[i]&&vms>1){ const fd=0.07*m*g; pDrag+=fd; M+=WY[i]*fd; } /* a flat corner drags and pulls the car toward it */
+  const FdragTot=drag+roll+pDrag;
   // low speed stabilisation (kills lateral creep when almost stopped)
   const lowK=1-SMOOTH((vms-2)/6); FyB+=-car.v*m*10*lowK;
   M+=-(1300+35*vms)*car.r-car.r*lowK*6000;
@@ -506,6 +510,7 @@ function stepCar(car,inp,dt,T){
     car.tyreT[i]+=(P*0.55/Cth-(car.tyreT[i]-ambient)*cool*(i<2?1.0:0.95))*dt;
     car.tyreT[i]=CLAMP(car.tyreT[i],ambient,190);
     const hot=(car.tyreT[i]>cp2.topt+22?1.6:1)*(cp2.rain?1+3*Math.max(0,0.35-(wx?wx.wet:0)):1); car.tyreW[i]=Math.min(1,car.tyreW[i]+P*1.1e-8*cp2.wear*(T.wearScale||1)*hot*dt*(1+(car.lockF&&i<2?6:0)));
+    if(car.punct&&!car.punct[i]&&car.tyreW[i]>0.96&&vms>20&&dmgRnd()<0.12*dt) punctureTyre(car,i,'wear');   /* a tyre run to the canvas fails */
   }
   car.fuel=Math.max(0,car.fuel-C.fuelRate*(0.25+0.75*car.thr)*dt*(T.fuelMul||1));
   car.speedKmh=car.u*3.6;
@@ -521,7 +526,8 @@ function integrateBody(car,dt,T){
     if(vn>0){ const e=0.18; vx-=(1+e)*vn*nx; vz-=(1+e)*vn*nz; const tx=-nz, tz=nx; const vt=vx*tx+vz*tz; const dvt=Math.sign(vt)*Math.min(Math.abs(vt),0.35*(1+e)*vn); vx-=dvt*tx; vz-=dvt*tz;
       { let dp=car.psi-T.psi[nr2.i]; while(dp>Math.PI) dp-=2*Math.PI; while(dp<-Math.PI) dp+=2*Math.PI; if(Math.abs(dp)<1.3) car.psi-=dp*Math.min(1,5*dt); }
       const spn=Math.sin(car.psi), cpn=Math.cos(car.psi); car.u=vx*spn-vz*cpn; car.v=vx*cpn+vz*spn; car.impact=Math.max(car.impact,vn); car.wall=true;
-      const dmg=Math.max(0,vn-4)/45; car.wingDmg=Math.min(1,car.wingDmg+dmg*0.8); car.floorDmg=Math.min(1,car.floorDmg+dmg*0.4); car.r*=0.7; }
+      const dmg=Math.max(0,vn-4)/45; car.wingDmg=Math.min(1,car.wingDmg+dmg*0.8); car.floorDmg=Math.min(1,car.floorDmg+dmg*0.4); car.r*=0.7;
+      if(car.punct&&vn>9&&dmgRnd()<(vn-9)/22){ const right=(nx*Math.cos(car.psi)+nz*Math.sin(car.psi))>0; punctureTyre(car,(right?1:0)+(dmgRnd()<0.5?0:2),'wall'); } }
   };
   if(ad>wallD){ const sgn=nr2.d>0?1:-1; hitBarrier(nr2.rx*sgn,nr2.rz*sgn,ad-wallD); }
   // pit wall between the track and the pit lane (full-width part of the lane only): you stay on the side you came from
@@ -642,14 +648,16 @@ function updateAI(A,dt,order){
   if(R.state==='grid'||R.state==='lights'||(R.state==='racing'&&R.t<R.goTime+A.react)){ A.v=0; A.rpm=5500+(R.state==='lights'?4000+R.lights*400:0); return; }
   if(A.finished&&A.v<3){ A.v=0; return; }
   const idx=Math.floor(((A.s%Lt)+Lt)%Lt/T.ds)%T.N;
-  let vt=A.prof[idx]*(1-0.05*Math.max(0,A.tyreW-0.35)-(A.tyreAge<2?0.03:0));
+  let vt=A.prof[idx]*(1-0.05*Math.max(0,A.tyreW-0.35)-(A.tyreAge<2?0.03:0))*(1-0.07*(A.wingDmg||0));
+  const aPunct=A.punct&&(A.punct[0]||A.punct[1]||A.punct[2]||A.punct[3]); if(aPunct) vt=Math.min(vt*0.7,36);   /* nurses a flat tyre back to the pits */
   const hot=A.rnd||0; // placeholder
   // pit lane logic
   let dTarget; const lineK=A.lineK; const kL=kAt(T,A.s+55+A.v*0.5); dTarget=CLAMP(kL*380,-1,1)*(hw-2.3)*lineK;
   if(T.rlD){ const ia=Math.floor((((A.s+8+A.v*0.25)%Lt)+Lt)%Lt/T.ds)%T.N; dTarget=T.rlD[ia]*(0.8+0.2*lineK); } // real race line
   const sLap=((A.s%Lt)+Lt)%Lt;
   const wantPit=A.pitLap>=0&&A.pits===0&&A.lapsDone>=A.pitLap&&R.mode==='race'&&!A.finished;
-  if(A.pitState===0&&wantPit&&((sLap>T.pitSpec.in*Lt-400)&&(sLap<T.pitSpec.in*Lt))) A.pitState=1;
+  const needRepair=R.mode==='race'&&!A.finished&&(aPunct||(A.wingDmg||0)>0.35);
+  if(A.pitState===0&&(wantPit||needRepair)&&((sLap>T.pitSpec.in*Lt-400)&&(sLap<T.pitSpec.in*Lt))) A.pitState=1;
   const boxS=pitBoxS(T,A.team);
   if(A.pitState>=1){ const inZ=inPitZone(T,sLap);
     const pD=pitPathD(T,sLap)||pitLaneD(T), px=pitX(T,sLap), pg=pitGeo(T);
@@ -657,8 +665,8 @@ function updateAI(A,dt,order){
     const toLim=((pg.a+pg.limIn-sLap)%Lt+Lt)%Lt; if((A.pitState===1||A.pitState===2)&&toLim<Lt*0.5) vt=Math.min(vt,Math.sqrt(AI_PIT_SPEED*AI_PIT_SPEED+2*12*toLim));
     if((A.pitState===2||A.pitState===3)&&!inZ){ A.pitState=0; }   // safety net: never carry pit mode out of the pit zone
     if(A.pitState===1){ dTarget=inZ?pD:T.width/2-1.6; if(inZ){ A.pitState=2; } }
-    if(A.pitState===2){ dTarget=pD; vt=Math.min(vt,px>=0&&px<pg.limIn?Math.sqrt(AI_PIT_SPEED*AI_PIT_SPEED+2*18*(pg.limIn-px)):AI_PIT_SPEED); const ds=((boxS-sLap+Lt)%Lt), past=Lt-ds; if(ds<Lt*0.5){ vt=Math.min(vt,Math.max(3,Math.sqrt(2*8*ds)+0.5)); if(ds<1.2&&A.v<4){ A.pitState=3; A.stop=pitStopPlan(R,false); A.stopT=A.stop.tot; } } else if(past<40){ vt=0; if(A.v<1){ A.pitState=3; A.stop=pitStopPlan(R,false); A.stop.tot+=3; A.stopT=A.stop.tot; } } } /* overshot the box: stop, the crew pushes it back (+3 s) */
-    if(A.pitState===3){ dTarget=pD; vt=0; A.stopT-=dt; if(A.stop) A.stop.el+=dt; if(A.stopT<=0){ A.stop=null; const rcw=rainCompoundFor(T.wx?T.wx.wet:0); A.compound=rcw||(COMPOUNDS[A.compound].rain?'medium':(A.compound==='soft'?'hard':'medium')); A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,T.wx?T.wx.wet:0),A.pw); A.tyreW=0; A.tyreAge=0; A.pits++; A.pitState=4; } }
+    if(A.pitState===2){ dTarget=pD; vt=Math.min(vt,px>=0&&px<pg.limIn?Math.sqrt(AI_PIT_SPEED*AI_PIT_SPEED+2*18*(pg.limIn-px)):AI_PIT_SPEED); const ds=((boxS-sLap+Lt)%Lt), past=Lt-ds; if(ds<Lt*0.5){ vt=Math.min(vt,Math.max(3,Math.sqrt(2*8*ds)+0.5)); if(ds<1.2&&A.v<4){ A.pitState=3; A.stop=pitStopPlan(R,(A.wingDmg||0)>0.05); A.stopT=A.stop.tot; } } else if(past<40){ vt=0; if(A.v<1){ A.pitState=3; A.stop=pitStopPlan(R,false); A.stop.tot+=3; A.stopT=A.stop.tot; } } } /* overshot the box: stop, the crew pushes it back (+3 s) */
+    if(A.pitState===3){ dTarget=pD; vt=0; A.stopT-=dt; if(A.stop) A.stop.el+=dt; if(A.stopT<=0){ A.stop=null; const rcw=rainCompoundFor(T.wx?T.wx.wet:0); A.compound=rcw||(COMPOUNDS[A.compound].rain?'medium':(A.compound==='soft'?'hard':'medium')); A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,T.wx?T.wx.wet:0),A.pw); A.tyreW=0; A.tyreAge=0; A.pits++; A.pitState=4; A.wingDmg=0; A.punct=[0,0,0,0]; } }
     if(A.pitState===4){ dTarget=pD; if(inPitLimit(T,sLap)) vt=Math.min(vt,AI_PIT_SPEED); if(!inZ){ A.pitState=0; } else if(((sLap-boxS+Lt)%Lt)>pitLen(T)*0.5) vt=Math.min(vt,AI_PIT_SPEED); if(A.pitState===4&&((sLap-boxS+Lt)%Lt)>120&&((sLap-boxS+Lt)%Lt)<pitLen(T)) vt=Math.min(vt,vt*2); }
   }
   // traffic
@@ -726,12 +734,13 @@ function raceFrame(dt,inp){
   R.delta=null; if(H.timing&&R.bestBins){ const bi=Math.floor(H.s/10); const el=R.t-H.lapStart; if(R.bestBins[bi]) R.delta=el-R.bestBins[bi]; }
   // sectors
   const sec=Math.floor(3*H.s/Lt); if(H.timing){ if(sec!==R.sec){ if(R.sec!==undefined){ const tt=R.t-(R.secStart||H.lapStart); R.sectorT[R.sec]=tt; if(tt<R.bestSector[R.sec]) R.bestSector[R.sec]=tt; } R.sec=sec; R.secStart=R.t; } }
+  if(H.punctNew){ const pn=H.punctNew; H.punctNew=null; raceMsg('פנצ׳ר — גלגל '+WHEEL_HE[pn.i]+'! חזור לפיט (P)',4000,'bad'); if(typeof ENG!=='undefined'&&ENG.on()) ENG.say(L('פנצ׳ר בגלגל ה'+WHEEL_HE[pn.i]+'! תחזור לאט לפיט, לחץ P.','Puncture, '+['front left','front right','rear left','rear right'][pn.i]+'! Bring it back slowly, press P to box.'),3); }
   // pit lane handling for human
   const inLane=inPitZone(T,H.s)&&H.d>T.width/2+1.5;
   if(inLane){ if(!H.inLane){ H.inLane=true; H.pitWarn=false; H.limMsg=false; } if(!H.limMsg&&inPitLimit(T,H.s)){ H.limMsg=true; raceMsg('PIT LANE — limiter 80 km/h',2500); } if(inPitLimit(T,H.s)&&H.u>22.8&&!H.pitWarn&&R.mode==='race'){ H.pitWarn=true; H.penTime+=5; raceMsg('PIT SPEEDING +5s',3500,'bad'); }
     H.pitLim=inPitLimit(T,H.s)?22.2:0; // limiter between the speed-limit lines; box service
     const dBox=((H.s-R.H.pitTeamS+Lt+Lt/2)%Lt)-Lt/2; const inBox=Math.abs(dBox)<4.5&&H.u<2.2&&H.d>T.width/2+3&&H.d<T.width/2+15.4; if(!inBox&&Math.abs(dBox)>7) H.served=false; if(Math.abs(dBox)<22&&!H.boxHint&&!inBox&&!H.finished&&H.pits<1+(R.mode==='race'?9:99)){ H.boxHint=true; raceMsg('עצור על הסימון בצבע הקבוצה — שירות פיט',2600); } if(Math.abs(dBox)>60) H.boxHint=false; if(inBox&&!H.servicing&&!H.served&&!H.finished){ H.servicing=true; H.stop=pitStopPlan(R,H.wingDmg>0.05); H.service=H.stop.tot; H.stopT=0; raceMsg('PIT STOP — '+COMPOUNDS[R.pitCompound].name,2500); }
-    if(H.servicing){ H.service-=dt; if(H.stop){ H.stop.el+=dt; if(H.stop.slow>=0&&!H.stop.said&&H.stop.el>1.6){ H.stop.said=true; raceMsg('בעיה בגלגל '+['קדמי שמאלי','קדמי ימני','אחורי שמאלי','אחורי ימני'][H.stop.slow]+'!',2200,'bad'); } } H.hold=true; H.u=0; H.v=0; H.r=0; if(H.service<=0){ H.lastStop=H.stop?H.stop.tot:0; H.stop=null; H.servicing=false; H.hold=false; H.compound=R.pitCompound; H.tyreW=[0,0,0,0]; H.tyreT=H.tyreT.map(()=>COMPOUNDS[R.pitCompound].topt-14); H.wingDmg=0; H.floorDmg=0; H.pits++; H.served=true; raceMsg('GO GO GO · עצירה '+H.lastStop.toFixed(2)+' שנ׳',2200,'good'); } }
+    if(H.servicing){ H.service-=dt; if(H.stop){ H.stop.el+=dt; if(H.stop.slow>=0&&!H.stop.said&&H.stop.el>1.6){ H.stop.said=true; raceMsg('בעיה בגלגל '+['קדמי שמאלי','קדמי ימני','אחורי שמאלי','אחורי ימני'][H.stop.slow]+'!',2200,'bad'); } } H.hold=true; H.u=0; H.v=0; H.r=0; if(H.service<=0){ H.lastStop=H.stop?H.stop.tot:0; H.stop=null; H.servicing=false; H.hold=false; H.compound=R.pitCompound; H.tyreW=[0,0,0,0]; H.tyreT=H.tyreT.map(()=>COMPOUNDS[R.pitCompound].topt-14); H.wingDmg=0; H.floorDmg=0; H.punct=[0,0,0,0]; H.pits++; H.served=true; raceMsg('GO GO GO · עצירה '+H.lastStop.toFixed(2)+' שנ׳',2200,'good'); } }
   } else { H.inLane=false; H.pitLim=0; H.served=false; H.boxHint=false; if(H.servicing){ H.servicing=false; H.hold=false; H.stop=null; } }
   // finish handling for human
   if(H.finished&&R.state!=='finished'){ R.state='finished'; H.parked=false; raceMsg('🏁 סיום המירוץ — חוזר למוסך',3500,'good'); }
@@ -936,8 +945,12 @@ function makeCar(team,compound,ghost){
   // brake light + blob shadow
   const bl=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.07,0.04),new THREE.MeshBasicMaterial({color:0x330000})); bl.position.set(0,0.62,2.35); grp.add(bl);
   let blob=null; if(!ghost){ blob=new THREE.Mesh(new THREE.PlaneGeometry(2.6,5.8),new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})); blob.rotation.x=-Math.PI/2; blob.position.y=0.03; grp.add(blob); }
-  toLinear(grp); scene.add(grp); const rec={cmp:compound,grp:grp,body:body,fbody:fbody,wheels:wheels,bl:bl,blob:blob,spin:0,team:team}; if(!ghost&&ASSET.attach) ASSET.attach(rec); return rec;
+  toLinear(grp); scene.add(grp); const rec={cmp:compound,grp:grp,body:body,fbody:fbody,cfb:cfb,wheels:wheels,bl:bl,blob:blob,spin:0,team:team}; wheels.forEach(w=>{ w.by=w.piv.position.y; }); if(!ghost&&ASSET.attach) ASSET.attach(rec); return rec;
 }
+// visible damage: the front wing sags / loses one side, a flat tyre sits lower and smaller
+function carDamageVis(o,wd,pu){ wd=wd||0; const key=(wd>0.15?Math.round(wd*10):0)+'|'+(pu?pu.join(''):'0000'); if(o.dmgKey===key) return; o.dmgKey=key;
+  if(o.cfb){ if(!o.dmgSide) o.dmgSide=Math.random()<0.5?-1:1; const sd=o.dmgSide, w=wd>0.15?wd:0; o.cfb.rotation.set(-0.06*w,0,0.09*w*sd); o.cfb.position.set(w>0.55?0.34*sd:0,-0.025*w,w>0.55?-0.05:0); o.cfb.scale.x=w>0.55?0.62:1; }
+  o.wheels.forEach((wh,i)=>{ const f=pu&&pu[i]; if(wh.by!==undefined) wh.piv.position.y=wh.by-(f?0.075:0); const k=f?0.8:1; wh.mesh.scale.set(1,k,k); if(wh.rim) wh.rim.scale.set(1,f?0.95:1,f?0.95:1); }); }
 function setCarCompound(o,cmp){ if(o.cmp===cmp) return; o.cmp=cmp; o.wheels.forEach(w=>{ const g=wheelGeo(!w.front,cmp); w.mesh.geometry=g.tyre; if(w.rim) w.rim.geometry=g.rim; }); }
 function placeCar(o,x,z,psi,steer,spin,brake,y,pitch,roll){
   const g=o.grp; g.position.set(x,(y||0)+0.07,z); g.rotation.set(pitch||0,-psi,roll||0,'YXZ'); if(spin!==undefined) o.spin=spin;
@@ -1760,7 +1773,7 @@ function updateHUD(dt){
   const drs=$('drs'); drs.className=H.drsOpen?'on':(H.drsAvail?'avail':''); 
   $('thrb').style.height=(H.thr*100)+'%'; $('brkb').style.height=(H.brk*100)+'%';
   // tyres
-  const cp=COMPOUNDS[H.compound]; for(let i=0;i<4;i++){ const el=$('ty'+i), tt=H.tyreT[i]; const h=CLAMP((tt-cp.topt)/28,-1.5,1.5); let c; if(h<-0.2) c='hsl(210,80%,'+(48-h*8)+'%)'; else if(h>0.25) c='hsl('+(Math.max(0,50-h*55))+',90%,50%)'; else c='hsl(130,70%,42%)'; el.style.background=c; el.querySelector('b').textContent=Math.round(tt); el.querySelector('u').style.height=(100*(1-H.tyreW[i]))+'%'; }
+  const cp=COMPOUNDS[H.compound]; for(let i=0;i<4;i++){ const el=$('ty'+i), tt=H.tyreT[i]; const h=CLAMP((tt-cp.topt)/28,-1.5,1.5); let c; if(h<-0.2) c='hsl(210,80%,'+(48-h*8)+'%)'; else if(h>0.25) c='hsl('+(Math.max(0,50-h*55))+',90%,50%)'; else c='hsl(130,70%,42%)'; el.style.background=c; el.querySelector('b').textContent=H.punct&&H.punct[i]?'✕':Math.round(tt); if(H.punct&&H.punct[i]) el.style.background='#7a0d12'; el.querySelector('u').style.height=(100*(1-H.tyreW[i]))+'%'; }
   $('cmpl').style.background=cp.col; $('cmpl').textContent=cp.name[0]; 
   // lap info
   const lapTxt=R.mode==='race'?('LAP '+Math.min(H.lapsDone+1,R.totalLaps)+'/'+R.totalLaps):(R.mode==='ta'?('TIME ATTACK '+(H.taLaps||0)+'/'+R.taLaps):R.mode==='quali'?('Q'+(R.qRound||1)+' '+(H.taLaps||0)+'/'+R.taLaps):'FREE PRACTICE'); $('lapinfo').textContent=lapTxt+(R.mode==='race'?'   '+ordSuffix(H.rank)+'/'+R.cars.length:'');
@@ -1770,7 +1783,7 @@ function updateHUD(dt){
   // messages
   let msg=null; for(let i=R.msgs.length-1;i>=0;i--){ const m=R.msgs[i]; if(R.t-m.t<m.ms/1000){ msg=m; break; } } const me=$('msg'); if(msg){ me.textContent=msg.txt; me.className='show '+msg.kind; } else me.className='';
   // warnings
-  let w=[]; if(H.wingDmg>0.12) w.push('נזק לכנף '+Math.round(H.wingDmg*100)+'%'); if(Math.max(...H.tyreT)>cp.topt+26) w.push('צמיגים מתחממים'); if(Math.max(...H.tyreW)>0.7) w.push('צמיגים שחוקים — פיט!'); if(R.mode==='race'&&H.fuel<2.0&&H.fuel>0) w.push('דלק נמוך'); if(H.surf==='grass') w.push('מחוץ לטראק'); if(H.inLane) w.push('פיט ליין — מגביל 80');
+  let w=[]; if(H.punct&&H.punct.some(x=>x)) w.push('פנצ׳ר — לפיט!'); if(H.wingDmg>0.12) w.push('נזק לכנף '+Math.round(H.wingDmg*100)+'%'); if(Math.max(...H.tyreT)>cp.topt+26) w.push('צמיגים מתחממים'); if(Math.max(...H.tyreW)>0.7) w.push('צמיגים שחוקים — פיט!'); if(R.mode==='race'&&H.fuel<2.0&&H.fuel>0) w.push('דלק נמוך'); if(H.surf==='grass') w.push('מחוץ לטראק'); if(H.inLane) w.push('פיט ליין — מגביל 80');
   $('warn').innerHTML=w.map(x=>'<div>'+x+'</div>').join('');
   if(R.mode==='race'){ if(!R._rjT||R.t-R._rjT>0.5){ R._rjT=R.t; R._rj=pitRejoin(R,H.wingDmg>0.05?6.5:0); } const rj=R._rj; $('pitnext').textContent='פיט (P) · צמיג (T): '+COMPOUNDS[R.pitCompound].name+(H.wingDmg>0.05?' + כנף':'')+'  ·  אובדן ~'+Math.round(rj.loss)+' שנ׳ → מקום '+rj.pos+'  ·  פיטים: '+H.pits+(H.lastStop?'  ·  עצירה אחרונה '+H.lastStop.toFixed(1)+' שנ׳':''); } else $('pitnext').textContent='';
   $('mode').textContent=(CFG.tilt?(tilt.got?'TILT '+Math.round(tilt.roll-tilt.r0)+'° / '+Math.round(tilt.pitch-tilt.p0)+'° · ':'NO TILT SENSOR · '):'')+(H.auto?'AUTO':'MANUAL')+' · ERS '+['LOW','BAL','HIGH'][H.ersMode]+' · BB '+Math.round(H.brakeBias*100)+(R.T.wx?' · '+Math.round(R.T.wx.air)+'°'+(R.T.wx.wet?' RAIN':''):'')+(H.autoPit?' · AUTO PIT':(H.boxReq?' · BOX':''));
@@ -2162,6 +2175,10 @@ function collide(H,R){ const fx=Math.sin(H.psi), fz=-Math.cos(H.psi), rx=Math.co
     const closing=Math.abs(rel), fresh=R.t-(A.hitT===undefined?-9:A.hitT)>0.6; if(!fresh||(closing<1.5&&Math.abs(lf)>3.3)) continue; A.hitT=R.t;
     const sev=Math.min(1,closing/25+0.05), front=lf>3.3, rear=lf<-3.3;
     H.wingDmg=Math.min(1,H.wingDmg+sev*(front?0.35:rear?0:0.14)); H.floorDmg=Math.min(1,H.floorDmg+sev*(rear?0.12:0.1)); H.impact=Math.max(H.impact,closing*0.5);
+    // the other car is damaged too (front wing if it hit us from behind), and wheel-to-wheel or nose-to-tyre contact can cut a tyre
+    A.wingDmg=Math.min(1,(A.wingDmg||0)+sev*(rear?0.35:front?0:0.14)); if(!A.punct) A.punct=[0,0,0,0];
+    if(!front&&!rear&&R.rnd()<sev*0.35) punctureTyre(H,(sgn>0?1:0)+(lf>0?0:2),'contact'); if(rear&&R.rnd()<sev*0.3) punctureTyre(H,2+(R.rnd()<0.5?0:1),'contact');
+    if(!front&&!rear&&R.rnd()<sev*0.3) punctureTyre(A,(sgn>0?0:1)+(lf>0?2:0),'contact'); if(front&&R.rnd()<sev*0.3) punctureTyre(A,2+(R.rnd()<0.5?0:1),'contact');
     if(R.t-lastHit>0.8){ lastHit=R.t; raceMsg('CONTACT!',1500,'bad'); thump(0.25+sev); for(let k=0;k<10;k++) emit(partSpark,H.x+rx*lr*0.5,(H.elev||0)+0.2,H.z+rz*lr*0.5,(Math.random()-0.5)*8,Math.random()*4,(Math.random()-0.5)*8,0.5,1,0.8,0.3); } } }
 
 // ---------- main loop ----------
@@ -2189,11 +2206,11 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   // visuals human
   const o0=carObjs[0]; const ay=CLAMP(H.ay,-45,45), ax=CLAMP(H.ax,-30,30);
   H.spinV=(H.spinV||0)-(Math.max(0,H.u)/0.35)*dt; const kb=H.surf==='kerb'?Math.sin(R.t*70)*0.012:0;
-  ey=H.elev||0; const hw2=T.width/2+1.4, bH=T.bank?-Math.tan(bankAt(T,H.s||0))*CLAMP(H.d||0,-hw2,hw2):0; H.bankH=bH; o0.u=H.u; setCarCompound(o0,H.compound); placeCar(o0,H.x,H.z,H.psi,H.steer,H.spinV,H.brk,kb+ey+bH+0.07*stopJack(H.servicing&&H.stop),ax*0.0016+Math.atan(H.slopeV||0)*0.9,ay*0.0011-(H.bank||0));
+  ey=H.elev||0; const hw2=T.width/2+1.4, bH=T.bank?-Math.tan(bankAt(T,H.s||0))*CLAMP(H.d||0,-hw2,hw2):0; H.bankH=bH; o0.u=H.u; setCarCompound(o0,H.compound); carDamageVis(o0,H.wingDmg,H.punct); placeCar(o0,H.x,H.z,H.psi,H.steer,H.spinV,H.brk,kb+ey+bH+0.07*stopJack(H.servicing&&H.stop),ax*0.0016+Math.atan(H.slopeV||0)*0.9,ay*0.0011-(H.bank||0));
   if(o0.blob) o0.blob.position.y=0.09-kb;
   // AI visuals
   updatePitCrew(R,T,dt);
-  for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; setCarCompound(o,A.compound); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s)+(A.pitState===3?0.07*stopJack(A.stop):0)-(T.bank?Math.tan(bankAt(T,A.s))*CLAMP(A.d,-T.width/2-1.4,T.width/2+1.4):0),Math.atan(slopeAt(T,A.s))*0.9,-bankAt(T,A.s)); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
+  for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; setCarCompound(o,A.compound); carDamageVis(o,A.wingDmg,A.punct); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s)+(A.pitState===3?0.07*stopJack(A.stop):0)-(T.bank?Math.tan(bankAt(T,A.s))*CLAMP(A.d,-T.width/2-1.4,T.width/2+1.4):0),Math.atan(slopeAt(T,A.s))*0.9,-bankAt(T,A.s)); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
   // ghost
   if(ghostObj){ const g=R.ghostBest; if(g&&H.timing&&g.length>2){ const el=R.t-H.lapStart; const k=Math.floor(el/0.05); if(k<g.length){ const p=g[k]; ghostObj.grp.visible=true; placeCar(ghostObj,p[0],p[1],p[2],0,0,0,ey+0.02); } else ghostObj.grp.visible=false; } else ghostObj.grp.visible=false; }
   // multiplayer peers + telemetry
