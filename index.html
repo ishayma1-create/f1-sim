@@ -288,11 +288,11 @@ function weatherInit(R,cfg){ const T=R.T; const preset=cfg.weather||'real';
   T.wx=preset==='rain'?{air:14,track:16,wet:0.75,rainMm:2.5,cloud:1,windSpd:5,windDir:220,windTo:(220+180)*D2R,src:'rain'}:{air:22,track:36,wet:0,rainMm:0,cloud:0.25,windSpd:0,windDir:0,windTo:0,src:'dry'};
   applyWeather(R);
   if(preset!=='real'||!GEO[T.key]||typeof fetch!=='function') return;
-  const g=GEO[T.key], ctl=typeof AbortController!=='undefined'?new AbortController():null; if(ctl) setTimeout(()=>ctl.abort(),5000);
+  const g=GEO[T.key], ctl=typeof AbortController!=='undefined'?new AbortController():null; if(ctl) setTimeout(()=>ctl.abort(),20000); /* generous: the page is busy building the circuit right after the request; a late answer just updates the session */
   fetch('https://api.open-meteo.com/v1/forecast?latitude='+g[0]+'&longitude='+g[1]+'&current=temperature_2m,precipitation,rain,showers,cloud_cover,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms',ctl?{signal:ctl.signal}:{})
     .then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>{ if(RACE.T!==T||!j||!j.current) return; T.wx=wxFromOpenMeteo(j.current); applyWeather(R); const w=T.wx;
       raceMsg('מזג אוויר אמיתי ב-'+T.name+': '+Math.round(w.air)+'°'+(w.wet?' · גשם '+w.rainMm.toFixed(1)+' מ״מ/שעה':(w.cloud>0.7?' · מעונן':' · יבש'))+' · רוח '+Math.round(w.windSpd*3.6)+' קמ״ש',4500); })
-    .catch(()=>{ if(RACE.T===T) raceMsg('לא התקבל מזג אוויר אמיתי — נוהגים ביבש',2500); }); }
+    .catch(e=>{ try{ console.warn('weather fetch failed:',e&&e.message||e); }catch(_){} if(RACE.T===T) raceMsg('לא התקבל מזג אוויר אמיתי — נוהגים ביבש',2500); }); }
 // AI pace follows the grip; sky, fog and rain follow the weather
 function applyWeather(R){ const T=R.T, w=T.wx||{wet:0,cloud:0.25}; const g=wetGrip(T,{name:'asphalt'});
   for(const A of R.ais||[]) A.prof=buildProfile(aiTrack(T),A.mu*g,A.pw);
