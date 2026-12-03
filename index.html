@@ -1865,7 +1865,7 @@ function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const
     if(cockpit){ cockpit.position.set(-hd.x,-hd.y,hd.z); cockpit.rotation.set(-hd.pitch,-hd.yaw,-hd.roll,'ZXY'); } }
   else if(camMode===4){ /* high cockpit: above the driver's head, no halo, the nose and the track ahead */
     const bp=CLAMP(H.ax,-30,30)*0.0012, br=CLAMP(H.ay,-45,45)*0.0008, kb=H.surf==='kerb'?Math.sin(R.t*70)*0.01:0;
-    camera.position.set(H.x-fx*0.3+sh()*0.3,ey+1.52+kb,H.z-fz*0.3+sh()*0.3); camera.rotation.set(-0.15+bp+Math.atan(H.slopeV||0)*0.9,-H.psi,br-(H.bank||0),'YXZ'); fov=68+Math.min(10,sp*0.09); }
+    camera.position.set(H.x-fx*0.75+sh()*0.3,ey+2.05+kb,H.z-fz*0.75+sh()*0.3); camera.rotation.set(-0.19+bp+Math.atan(H.slopeV||0)*0.9,-H.psi,br-(H.bank||0),'YXZ'); fov=68+Math.min(10,sp*0.09); }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
   if(Math.abs(camera.fov-fov)>0.3){ camera.fov+=(fov-camera.fov)*(camMode===2?1:Math.min(1,dt*4)); camera.updateProjectionMatrix(); }
   if(cockpit&&camMode===2){ const spn=cockpit.userData.spin; spn.rotation.z=-H.steer/0.34*1.5; updateArms(cockpit); }
