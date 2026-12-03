@@ -1593,6 +1593,11 @@ function padDebug(gp){ if(!padDbg){ padDbg=document.createElement('div'); padDbg
   if(!padDbg.on){ padDbg.style.display='none'; return; } padDbg.style.display='block';
   padDbg.textContent=gp?('GAMEPAD: '+gp.id+'\nmapping: '+(gp.mapping||'(none)')+'\naxes: '+Array.from(gp.axes).map(v=>v.toFixed(2)).join(' ')+'\nbuttons: '+Array.from(gp.buttons).map((b,i)=>b.pressed||b.value>0.1?i+':'+b.value.toFixed(1):'').filter(Boolean).join(' ')):'לא נמצא בקר. לחץ כפתור על הבקר כשהדף בפוקוס.\n(J = סגור)'; }
 window.addEventListener('keydown',e=>{ if(e.code==='KeyJ'){ if(!padDbg) padDebug(null); padDbg.on=!padDbg.on; } });
+/* A stick has a short travel, so full lock at cornering speed spun the car. Scale it so a full stick gives about the
+   largest angle the tyres can use at this speed (path angle L*a/u^2 for the grip available + a peak slip margin). */
+function padSteerScale(){ const H=(typeof RACE!=='undefined'&&RACE&&RACE.H)?RACE.H:null; if(!H) return 1; const u=Math.max(1,H.u||0);
+  const dmax=0.56/(1+Math.pow(u/33,2)), wet=(RACE.T&&RACE.T.wx)?RACE.T.wx.wet||0:0, mu=2.05*(1-0.3*wet), aLat=mu*(9.81+0.5*CAR.rho*CAR.CLA*u*u/(CAR.mass+60));
+  const use=CAR.L*aLat/(u*u)+0.035; return CLAMP(use/dmax,0.35,1); }
 function readInput(){
   const inp={thr:0,brk:0,steer:0,kbd:false,shiftUp:false,shiftDown:false};
   let l=keys.KeyA||keys.ArrowLeft||touch.l, r=keys.KeyD||keys.ArrowRight||touch.r;
@@ -1610,11 +1615,11 @@ function readInput(){
   if(gp){ pad.on=true; const std=gp.mapping==='standard'; let ax=gp.axes[0]||0;
     if(Math.abs(ax)<0.10&&gp.buttons[14]&&gp.buttons[15]){ if(gp.buttons[14].pressed) ax=-1; else if(gp.buttons[15].pressed) ax=1; }
     const pnow=performance.now(), pdt=Math.min(0.1,Math.max(0.001,(pnow-(pad.tp||pnow))/1000)); pad.tp=pnow;
-    const pn=Math.abs(ax)<0.10?0:Math.min(1,(Math.abs(ax)-0.10)/0.60);
+    const pn=Math.abs(ax)<0.08?0:Math.min(1,(Math.abs(ax)-0.08)/0.86);
     const pExp=1.5/Math.max(0.4,Math.min(1.6,+CFG.steerSens||1));
     const praw=pn?Math.sign(ax)*Math.pow(pn,pExp):0;
     const pk=Math.abs(praw)>Math.abs(pad.st||0)?18:10; pad.st=(pad.st||0)+(praw-(pad.st||0))*Math.min(1,pdt*pk); if(Math.abs(pad.st)<0.008) pad.st=0;
-    if(pad.st!==0){ inp.steer=pad.st; inp.kbd=false; readInput.kbMode=false; }
+    if(pad.st!==0){ inp.steer=pad.st*padSteerScale(); inp.kbd=false; readInput.kbMode=false; }
     let rt=gp.buttons[7]?gp.buttons[7].value:0, lt=gp.buttons[6]?gp.buttons[6].value:0;
     if(!std&&rt<0.02&&lt<0.02){ const a=(i)=>(gp.axes[i]!==undefined&&gp.axes[i]>-0.99)?(gp.axes[i]+1)/2:0; if(gp.axes.length>=6){ rt=Math.max(rt,a(5)); lt=Math.max(lt,a(4)); } else if(gp.axes.length>=4){ const y=-(gp.axes[3]||0); if(y>0.1) rt=y; else if(y<-0.1) lt=-y; } } if(rt>0.02&&rt>=inp.thr){ inp.thr=rt; inp.thrKbd=false; } if(lt>0.02) inp.brk=Math.max(inp.brk,lt);
     const b=(i)=>gp.buttons[i]&&gp.buttons[i].pressed; const edge=(i,k)=>{ const now=b(i); const was=pad[k]; pad[k]=now; return now&&!was; };
