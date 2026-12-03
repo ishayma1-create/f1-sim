@@ -999,11 +999,14 @@ function buildCarGeo(team){
   cf.push(box(1.78,0.025,0.34,0,0.085,-3.08,0xffffff)); cf.push(box(1.74,0.022,0.28,0,0.125,-3.0,C)); cf.push(box(1.7,0.02,0.22,0,0.17,-2.92,A)); cf.push(box(1.66,0.018,0.16,0,0.21,-2.85,C));
   for(const sx of [1,-1]){ both(box(0.025,0.22,0.5,0.89*sx,0.15,-3.0,C)); both(box(0.12,0.012,0.5,0.84*sx,0.045,-3.0,K)); both(box(0.05,0.14,0.22,0.12*sx,0.17,-2.75,K)); }
   // --- halo (front-to-back arch with centre pillar) + helmet + shoulders ---
+  const hs=body.length;
   for(const sx of [1,-1]){ both(rod([0.2*sx,0.72,-0.5],[0.17*sx,0.87,-0.72],0.011,CF,6)); both(rod([0.17*sx,0.87,-0.72],[0,0.85,-1.06],0.011,CF,6)); body.push(rod([0.2*sx,0.7,-0.1],[0.2*sx,0.72,-0.5],0.014,CF,6)); }
   both(rod([0,0.85,-1.06],[0,0.7,-1.12],0.016,CF,6)); body.push(rod([0.2,0.7,-0.1],[-0.2,0.7,-0.1],0.012,CF,5));
-  body.push({geo:new THREE.SphereGeometry(0.15,12,10),m:M4(0,0.76,-0.28,0,0,0,1,1.05,1.12),color:A}); body.push(box(0.2,0.07,0.1,0,0.77,-0.41,0x0b1520)); body.push(box(0.1,0.06,0.12,0,0.78,-0.12,C));
+  body.push({geo:new THREE.SphereGeometry(0.15,12,10),m:M4(0,0.76,-0.28,0,0,0,1,1.05,1.12),color:A}); body.push(box(0.2,0.07,0.1,0,0.77,-0.41,0x0b1520)); body.push(box(0.1,0.06,0.12,0,0.78,-0.12,C)); const he=body.length;
   body.push(box(0.4,0.2,0.3,0,0.62,0.0,0x23262c));
   const g={full:mergeParts(body),front:mergeParts(front),cf:mergeParts(cf)};
+  /* the body without halo and helmet, for the high cockpit camera (built only when that camera is first used) */
+  g.openFn=()=>mergeParts(body.filter((p,i)=>i<hs||i>=he));
   carGeoCache[key]=g; return g;
 }
 const wheelCache={};
@@ -1035,7 +1038,7 @@ function makeCar(team,compound,ghost){
   // brake light + blob shadow
   const bl=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.07,0.04),new THREE.MeshBasicMaterial({color:0x330000})); bl.position.set(0,0.62,2.35); grp.add(bl);
   let blob=null; if(!ghost){ blob=new THREE.Mesh(new THREE.PlaneGeometry(2.6,5.8),new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})); blob.rotation.x=-Math.PI/2; blob.position.y=0.03; grp.add(blob); }
-  toLinear(grp); scene.add(grp); const rec={cmp:compound,grp:grp,body:body,fbody:fbody,cfb:cfb,wheels:wheels,bl:bl,blob:blob,spin:0,team:team}; wheels.forEach(w=>{ w.by=w.piv.position.y; }); if(!ghost&&ASSET.attach) ASSET.attach(rec); return rec;
+  toLinear(grp); scene.add(grp); const rec={cmp:compound,grp:grp,body:body,fbody:fbody,cfb:cfb,wheels:wheels,bl:bl,blob:blob,spin:0,team:team,openFn:g.openFn}; wheels.forEach(w=>{ w.by=w.piv.position.y; }); if(!ghost&&ASSET.attach) ASSET.attach(rec); return rec;
 }
 // visible damage: the front wing sags / loses one side, a flat tyre sits lower and smaller
 function carDamageVis(o,wd,pu){ wd=wd||0; const key=(wd>0.15?Math.round(wd*10):0)+'|'+(pu?pu.join(''):'0000'); if(o.dmgKey===key) return; o.dmgKey=key;
@@ -1498,7 +1501,7 @@ function pParts(arr,x,y,z,w,h,d,psi,color){ arr.push({geo:new THREE.BoxGeometry(
 
 // ================= App: cameras, input, audio, HUD =================
 let camMode=0, camYaw=0, camShake=0, paused=false, running=false, hudAcc=0, mini=null, vpSlow=null, lastLights=-1, specCam=false;
-const CAMS=['צ׳ייס','טלוויזיה','קוקפיט','אף'];
+const CAMS=['צ׳ייס','טלוויזיה','קוקפיט','אף','קוקפיט גבוה'];
 const keys={}, pad={on:false}, touch={l:false,r:false,gas:false,brk:false}, one={drs:false,up:false,dn:false,cam:false,reset:false,boost:false};
 addEventListener('keydown',e=>{ if(e.repeat) return; keys[e.code]=true; if(!running) return;
   if(e.code==='KeyC') cycleCam(); if(e.code==='KeyR') doReset(); if(e.code==='Space'){ one.drs=true; e.preventDefault(); } if(e.code==='KeyE') one.up=true; if(e.code==='KeyQ') one.dn=true; if(e.code==='KeyM') toggleAuto(); if(e.code==='KeyT') cyclePitTyre(); if(e.code==='KeyV') cycleERS(); if(e.code==='KeyP') requestBox();
@@ -1506,7 +1509,7 @@ addEventListener('keydown',e=>{ if(e.repeat) return; keys[e.code]=true; if(!runn
   if(e.code==='Escape'||e.code==='Backspace'){ togglePause(); e.preventDefault(); } if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup',e=>{ keys[e.code]=false; });
 addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
-function cycleCam(){ camMode=(camMode+1)%4; raceMsg('מצלמה: '+CAMS[camMode],1200); applyCamVis(); }
+function cycleCam(){ camMode=(camMode+1)%CAMS.length; raceMsg('מצלמה: '+CAMS[camMode],1200); applyCamVis(); }
 function cycleERS(){ const H=RACE.H; H.ersMode=(H.ersMode+1)%3; raceMsg('ERS: '+['חסכוני','מאוזן','התקפי'][H.ersMode],1400); }
 function toggleAuto(){ const H=RACE.H; H.auto=!H.auto; raceMsg(H.auto?'תיבה אוטומטית':'תיבה ידנית (E / Q)',1500); }
 // ---- pit crew: 17 people per team box, animated by the car being serviced (instanced, cheap) ----
@@ -1841,7 +1844,9 @@ const _armW=new THREE.Vector3(), _armD=new THREE.Vector3(), _armUp=new THREE.Vec
 function updateArms(c){ const sp=c.userData.spin, a=c.userData.arms; if(!sp||!a) return; const cz=Math.cos(sp.rotation.z), sz=Math.sin(sp.rotation.z), k=sp.scale.x;
   for(const r of a){ const wx=r.w.x*k, wy=r.w.y*k; _armW.set(wx*cz-wy*sz,wx*sz+wy*cz,r.w.z*k); _armD.copy(_armW).sub(r.e); const L=_armD.length();
     r.m.position.copy(r.e).add(_armW).multiplyScalar(0.5); r.m.scale.set(1,L,1); r.m.quaternion.setFromUnitVectors(_armUp,_armD.normalize()); } }
-function applyCamVis(){ const H=RACE.H; const o=carObjs[0]; if(!o) return; const cp=camMode===2; document.body.classList.toggle('cp',cp); o.body.visible=cp?!!o.model:camMode!==3; o.fbody.visible=camMode===3||(cp&&!o.model); if(cockpit) cockpit.visible=cp; HEAD.reset=true; o.wheels.forEach(w=>{ w.piv.visible=true; }); camera.near=cp?0.04:(camMode===3?0.2:0.3); camera.updateProjectionMatrix(); }
+function applyCamVis(){ const H=RACE.H; const o=carObjs[0]; if(!o) return; const cp=camMode===2, hc=camMode===4; document.body.classList.toggle('cp',cp);
+  if(hc&&!o.obody&&o.openFn){ try{ const geo=o.openFn(); o.obody=new THREE.Mesh(geo,o.body.material); toLinear({traverse:f=>f({geometry:geo})}); o.grp.add(o.obody); }catch(e){ console.error(e); } }
+  if(o.obody) o.obody.visible=hc&&!o.model; o.body.visible=hc?(!o.obody||!!o.model):(cp?!!o.model:camMode!==3); o.fbody.visible=camMode===3||(cp&&!o.model); if(cockpit) cockpit.visible=cp; HEAD.reset=true; o.wheels.forEach(w=>{ w.piv.visible=true; }); camera.near=cp?0.04:(camMode===3||hc?0.12:0.3); camera.updateProjectionMatrix(); }
 function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const sp=Math.max(0,H.u); const ey=(H.elev||0)+(H.bankH||0); const fx=Math.sin(H.psi), fz=-Math.cos(H.psi), rx=Math.cos(H.psi), rz=Math.sin(H.psi);
   let dy=H.psi-camYaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; camYaw+=dy*(1-Math.exp(-dt*(camMode===1?3.2:5.5)));
   const shake=(H.surf==='kerb'?0.03:0)+(H.surf==='grass'?0.05:0)+Math.min(0.06,H.impact*0.01); camShake=Math.max(shake,camShake*Math.exp(-dt*5)); H.impact*=Math.exp(-dt*3);
@@ -1856,6 +1861,9 @@ function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const
     camera.position.set(ex,ey+kb+EYE.y+hd.y+bp*EYE.f,ez); camera.rotation.set(EYE.pitch+bp+hd.pitch+Math.atan(H.slopeV||0)*0.9,-H.psi+hd.yaw,br+hd.roll-(H.bank||0),'YXZ'); fov=cockpitFov();
     // the wheel is bolted to the car, not to the head: undo the head motion on the camera-attached cockpit
     if(cockpit){ cockpit.position.set(-hd.x,-hd.y,hd.z); cockpit.rotation.set(-hd.pitch,-hd.yaw,-hd.roll,'ZXY'); } }
+  else if(camMode===4){ /* high cockpit: above the driver's head, no halo, the nose and the track ahead */
+    const bp=CLAMP(H.ax,-30,30)*0.0012, br=CLAMP(H.ay,-45,45)*0.0008, kb=H.surf==='kerb'?Math.sin(R.t*70)*0.01:0;
+    camera.position.set(H.x-fx*0.3+sh()*0.3,ey+1.52+kb,H.z-fz*0.3+sh()*0.3); camera.rotation.set(-0.15+bp+Math.atan(H.slopeV||0)*0.9,-H.psi,br-(H.bank||0),'YXZ'); fov=68+Math.min(10,sp*0.09); }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
   if(Math.abs(camera.fov-fov)>0.3){ camera.fov+=(fov-camera.fov)*(camMode===2?1:Math.min(1,dt*4)); camera.updateProjectionMatrix(); }
   if(cockpit&&camMode===2){ const spn=cockpit.userData.spin; spn.rotation.z=-H.steer/0.34*1.5; updateArms(cockpit); }
@@ -2309,7 +2317,7 @@ function buildMenu(){
 // ---- how-to-play guide (opens by itself on the first visit; ❓ in the menu and the pause screen) ----
 let guideI=0;
 function guideSlides(){ const c=CFG.tilt?'tilt':(CFG.touch?'touch':'kbd'); const R=(ic,t)=>'<div class="row"><div class="ic">'+ic+'</div><div>'+t+'</div></div>'; const K=k=>'<span class="kbd">'+k+'</span>';
-  const ctrl={kbd:R('⬆️',K('W')+'/'+K('↑')+' גז · '+K('S')+'/'+K('↓')+' בלם · '+K('A')+K('D')+'/'+K('←')+K('→')+' היגוי')+R('🎮','<b>שלט Xbox/PS:</b> מקל שמאלי היגוי · RT גז · LT בלם · A DRS · X ERS · Y מצלמה')+R('🎥',K('C')+' מצלמה (מאחור, טלוויזיה, קוקפיט, אף) · '+K('Esc')+' הפסקה · '+K('R')+' חזרה למסלול (+3 שנ׳ במרוץ)')+R('⚙️',K('M')+' תיבה ידנית/אוטומטית · '+K('E')+'/'+K('Q')+' הילוכים · '+K('[')+K(']')+' איזון בלמים'),
+  const ctrl={kbd:R('⬆️',K('W')+'/'+K('↑')+' גז · '+K('S')+'/'+K('↓')+' בלם · '+K('A')+K('D')+'/'+K('←')+K('→')+' היגוי')+R('🎮','<b>שלט Xbox/PS:</b> מקל שמאלי היגוי · RT גז · LT בלם · A DRS · X ERS · Y מצלמה')+R('🎥',K('C')+' מצלמה (מאחור, טלוויזיה, קוקפיט, אף, קוקפיט גבוה) · '+K('Esc')+' הפסקה · '+K('R')+' חזרה למסלול (+3 שנ׳ במרוץ)')+R('⚙️',K('M')+' תיבה ידנית/אוטומטית · '+K('E')+'/'+K('Q')+' הילוכים · '+K('[')+K(']')+' איזון בלמים'),
     touch:'<div class="tlay"><div style="left:4%;bottom:10%;width:20%;height:55%;background:rgba(255,255,255,.08)">◀</div><div style="left:27%;bottom:10%;width:20%;height:55%;background:rgba(255,255,255,.08)">▶</div><div style="right:4%;bottom:10%;width:20%;height:70%;background:rgba(47,224,106,.25)">GAS</div><div style="right:27%;bottom:10%;width:18%;height:55%;background:rgba(225,6,0,.3)">BRK</div><div style="left:35%;top:8%;width:30%;height:18%;background:rgba(255,255,255,.06);font-size:11px">⏸ RST CAM DRS BOX</div></div>'+R('👆','בצד <b>שמאל</b> — היגוי (◀ ▶). בצד <b>ימין</b> — גז (GAS) ובלם (BRK). אפשר ללחוץ על כמה כפתורים יחד.')+R('🔝','בשורה העליונה: הפסקה, חזרה למסלול (RST), מצלמה, DRS ו-<b>BOX</b> לפיט.'),
     tilt:R('📱','מחזיקים את הנייד לרוחב ו<b>מסובבים אותו כמו הגה</b>. בזינוק המשחק מכייל את המצב שבו אתם מחזיקים — החזיקו נוח ויציב.')+R('⬆️','<b>הטיה קדימה</b> (מסך כלפי מטה) — גז. <b>הטיה אחורה</b> — בלם. אפשר גם ללחוץ על GAS/BRK.')+R('🔄','הכיוון הפוך? בתפריט ⚙️ הגדרות: "הפוך כיוון היגוי" / "הפוך גז/בלם". לבדיקת החיישן: "📱 בדוק חיישן".')};
   return [
