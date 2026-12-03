@@ -2169,19 +2169,35 @@ const CFG={haptics:true,eng:true,line:true,track:'monza',mode:'race',season:'202
 //   game -> host  {type:'f1-storage-get'}                        on start
 //   host -> game  {type:'f1-storage', cfg:{...}, best:{...}}      reply (or any time)
 //   game -> host  {type:'f1-storage-set', cfg:{...}, best:{...}}  whenever something changes
-const STORE={best:{},hadLocal:false,host:false};
-try{ const s=localStorage.getItem('f1cfg'); if(s){ STORE.hadLocal=true; Object.assign(CFG,JSON.parse(s)); } }catch(e){}
-try{ STORE.best=JSON.parse(localStorage.getItem('f1best')||'{}')||{}; }catch(e){}
+const STORE={best:{},hadLocal:false,host:false,user:null};
+const CFG_DEF=JSON.parse(JSON.stringify(CFG));
+/* settings that belong to the device, not to the person (kept when another user logs in on it) */
+const DEVICE_KEYS=['touch','tilt','tiltInvS','tiltInvP','quality','steerSens','cpFov','haptics','engLang'];
 const IN_HOST=(()=>{ try{ return window.parent&&window.parent!==window; }catch(e){ return true; } })();
-function hostPush(){ if(!IN_HOST) return; try{ window.parent.postMessage({type:'f1-storage-set',cfg:JSON.parse(JSON.stringify(CFG)),best:STORE.best,ts:Date.now()},'*'); }catch(e){} }
+let LOCAL_CFG=null, LOCAL_BEST={};
+try{ const s=localStorage.getItem('f1cfg'); if(s){ STORE.hadLocal=true; LOCAL_CFG=JSON.parse(s); } }catch(e){}
+try{ LOCAL_BEST=JSON.parse(localStorage.getItem('f1best')||'{}')||{}; }catch(e){}
+/* Outside the app the browser storage is the only copy. Inside the app (base44) several people can share one
+   phone, so the app's copy for the logged-in user decides; until it answers only the device settings are used. */
+if(!IN_HOST){ if(LOCAL_CFG) Object.assign(CFG,LOCAL_CFG); STORE.best=LOCAL_BEST; }
+else if(LOCAL_CFG){ for(const k of DEVICE_KEYS) if(k in LOCAL_CFG) CFG[k]=LOCAL_CFG[k]; }
+function hostPush(){ if(!IN_HOST||!STORE.host) return; try{ window.parent.postMessage({type:'f1-storage-set',cfg:JSON.parse(JSON.stringify(CFG)),best:STORE.best,user:STORE.user,ts:Date.now()},'*'); }catch(e){} }
 let _hostT=0; function saveCfg(){ try{ localStorage.setItem('f1cfg',JSON.stringify(CFG)); }catch(e){} clearTimeout(_hostT); _hostT=setTimeout(hostPush,400); }
 function getBest(tr){ return STORE.best[tr]||null; }
 function setBest(tr,t){ if(!STORE.best[tr]||t<STORE.best[tr]){ STORE.best[tr]=t; try{ localStorage.setItem('f1best',JSON.stringify(STORE.best)); }catch(e){} hostPush(); } }
-window.addEventListener('message',e=>{ const d=e.data; if(!d||typeof d!=='object'||d.type!=='f1-storage') return; STORE.host=true;
-  if(d.cfg&&typeof d.cfg==='object'){ for(const k in d.cfg){ if(k in CFG||k==='engLang'||k==='seenGuide'||k==='tiltInvS'||k==='tiltInvP') CFG[k]=d.cfg[k]; } try{ localStorage.setItem('f1cfg',JSON.stringify(CFG)); }catch(_){} }
-  if(d.best&&typeof d.best==='object'){ for(const k in d.best){ const v=+d.best[k]; if(v>0&&(!STORE.best[k]||v<STORE.best[k])) STORE.best[k]=v; } try{ localStorage.setItem('f1best',JSON.stringify(STORE.best)); }catch(_){} }
-  if(!running&&$('menu').style.display!=='none') buildMenu(); const g=$('guide'); if(g&&g.style.display==='flex'&&CFG.seenGuide) closeGuide(); });
-if(IN_HOST){ try{ window.parent.postMessage({type:'f1-storage-get'},'*'); }catch(e){} }
+function storeApplied(){ try{ localStorage.setItem('f1cfg',JSON.stringify(CFG)); localStorage.setItem('f1best',JSON.stringify(STORE.best)); }catch(_){}
+  if(!running&&$('menu').style.display!=='none'){ if(typeof menuStep!=='undefined'&&!menuTouched) menuStep=null; buildMenu(); }
+  const g=$('guide'); if(g&&g.style.display==='flex'&&CFG.seenGuide) closeGuide(); if(g&&g.style.display!=='flex'&&!CFG.seenGuide&&!running) setTimeout(()=>{ if(!running&&!CFG.seenGuide) openGuide(0); },50); }
+window.addEventListener('message',e=>{ const d=e.data; if(!d||typeof d!=='object'||d.type!=='f1-storage') return; STORE.host=true; STORE.user=d.user||null;
+  /* the app's copy replaces everything that belongs to the person; nothing saved = a new player, start fresh */
+  const dev={}; for(const k of DEVICE_KEYS) if(k in CFG) dev[k]=CFG[k];
+  for(const k in CFG) delete CFG[k]; Object.assign(CFG,JSON.parse(JSON.stringify(CFG_DEF)),dev);
+  if(d.cfg&&typeof d.cfg==='object'){ for(const k in d.cfg){ if(DEVICE_KEYS.includes(k)&&k in dev) continue; CFG[k]=d.cfg[k]; } }
+  STORE.best={}; if(d.best&&typeof d.best==='object'){ for(const k in d.best){ const v=+d.best[k]; if(v>0) STORE.best[k]=v; } }
+  storeApplied(); });
+if(IN_HOST){ try{ window.parent.postMessage({type:'f1-storage-get'},'*'); }catch(e){}
+  /* an app page that does not answer (no storage set up there): fall back to this device's own copy */
+  setTimeout(()=>{ if(STORE.host) return; if(LOCAL_CFG) for(const k in LOCAL_CFG) if(!DEVICE_KEYS.includes(k)) CFG[k]=LOCAL_CFG[k]; STORE.best=LOCAL_BEST; storeApplied(); },1500); }
 // first visit on a phone or tablet: start with touch buttons
 if(!STORE.hadLocal&&!CFG.touch&&!CFG.tilt&&(('ontouchstart' in window)||navigator.maxTouchPoints>0)&&matchMedia('(pointer:coarse)').matches) CFG.touch=true;
 const TRACK_KEYS=['monza','silverstone','spa','monaco','interlagos','cota','zandvoort','montreal','hungaroring','suzuka'];
@@ -2286,7 +2302,7 @@ function buildMenu(){
   $('guideBtn').addEventListener('click',()=>openGuide(0));
   m.querySelectorAll('canvas[data-ty]').forEach(c=>drawTyre(c,c.dataset.ty));
   menuGo(menuStep);
-  if(!CFG.seenGuide&&!buildMenu.guided){ buildMenu.guided=true; setTimeout(()=>{ if(!running&&!CFG.seenGuide) openGuide(0); },(STORE.hadLocal||!IN_HOST)?50:900);   /* inside the host app, give it a moment to send back the saved settings first */ }
+  if(!IN_HOST&&!CFG.seenGuide&&!buildMenu.guided){ buildMenu.guided=true; setTimeout(()=>{ if(!running&&!CFG.seenGuide) openGuide(0); },50);   /* inside the host app, give it a moment to send back the saved settings first */ }
   /* the small track outlines over the pictures (lazy, so the menu appears at once) */
   setTimeout(()=>{ TRACK_KEYS.forEach((k,ix)=>setTimeout(()=>{ const c=$('mc_'+k); if(c) trackMap(k,c); },MAPS[k]?0:ix*60)); },60);
 }
