@@ -918,6 +918,13 @@ function rcUpdate(R,dt){ const rc=R.rc, H=R.H, T=R.T, hw=T.width/2; if(!rc||R.mo
   else { if(!rc.sc){ const need=yz.some(z=>z.c.dnf&&!z.c.isH&&z.stop&&(z.c.inc.onTrack||z.c.inc.type==='crash')), stopped=yz.filter(z=>z.stop&&!z.c.isH).length; if(need||stopped>=2) rcDeploySC(R,'stop'); }
     if(rc.sc) rcSCStep(R,dt); }
   rcPassCheck(R); }
+/* practice, time attack and qualifying: a car damaged beyond driving is brought back to the team box, repaired, and the session goes on (the lap does not count) */
+function rcPractice(R){ const H=R.H, T=R.T; if(R.mode==='race'||R.state!=='flying'||H.finished) return;
+  if(!H.recov){ if((H.chassis||0)>=1||rcFlats(H)>=3){ H.recov=R.t; raceMsg('💥 הרכב נפגע ואינו יכול להמשיך — חוזר למוסך לתיקון',3500,'bad'); try{ if(ENG.on()) ENG.say(L('הרכב פגוע מדי. מחזירים אותו למוסך לתיקון.','The car is too damaged. We are bringing it back to the garage for repairs.'),3); }catch(e){} } return; }
+  if(R.t-H.recov<3) return;
+  H.recov=0; const s=H.pitTeamS, p=trackPos(T,s,pitLaneD(T)); Object.assign(H,{x:p.x,z:p.z,psi:p.psi,d:pitLaneD(T),dPrev:pitLaneD(T),u:0,v:0,r:0,steer:0,steerIn:0,gear:1,wingDmg:0,floorDmg:0,chassis:0,punct:[0,0,0,0],tyreW:[0,0,0,0],served:true,servicing:false,hold:false,stop:null,boxReq:false,autoPit:null,timing:false});
+  H.tyreT=H.tyreT.map(()=>COMPOUNDS[H.compound].topt-10); const nr=trackNearest(T,H.x,H.z); H.hint=nr.i; H.s=nr.s; H.sPrev=H.s; R.delta=null;
+  raceMsg('🔧 הרכב תוקן — יוצאים מהפיט',3000,'good'); }
 function makeSCObj(){ const g=new THREE.Group(), M=(c,mt,r)=>new THREE.MeshStandardMaterial({color:c,metalness:mt,roughness:r});
   const add=(geo,mat,x,y,z)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); g.add(m); return m; };
   add(new THREE.BoxGeometry(1.95,0.6,4.6),M(0xc4c8d0,0.75,0.32),0,0.5,0); add(new THREE.BoxGeometry(1.94,0.08,4.62),M(0x18a84a,0.3,0.5),0,0.62,0);
@@ -951,7 +958,7 @@ function raceFrame(dt,inp){
   // update ais
   const lead=order[0];
   for(const A of R.ais){ updateAI(A,dt,order); }
-  rcUpdate(R,dt);
+  rcUpdate(R,dt); rcPractice(R);
   // human slipstream / DRS
   const ah=carsAhead(H,order); H.dragMul=1;
   if(ah&&R.state==='racing'){ const gap=ah.prog-H.prog-4.8, lat=Math.abs((ah.d||0)-H.d); if(gap>0&&gap<35&&lat<2.4) H.dragMul=0.86; }
