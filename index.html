@@ -466,7 +466,7 @@ function newCar(T,o){
 }
 function dmgRnd(){ return (typeof RACE!=='undefined'&&RACE&&RACE.rnd)?RACE.rnd():Math.random(); }
 const WHEEL_HE=['קדמי שמאלי','קדמי ימני','אחורי שמאלי','אחורי ימני'];
-function punctureTyre(car,i,why){ if(!car.punct||car.punct[i]) return; car.punct[i]=1; car.punctNew={i:i,why:why}; }
+function punctureTyre(car,i,why){ if(!car.punct||car.punct[i]) return; if(car.isH&&car.assistSteer&&why!=='wear') return; /* beginner: knocks do not cut tyres */ car.punct[i]=1; car.punctNew={i:i,why:why}; }
 function tyreGrip(car,i0,i1){ // average grip multiplier for two tyres (temperature window + wear)
   const cp=COMPOUNDS[car.compound]; let g=0; for(let k=i0;k<=i1;k++){ const dt=(car.tyreT[k]-cp.topt)/32; const tf=CLAMP(1-0.30*dt*dt,0.55,1.0); const w=car.tyreW[k];
     const wf=1-0.16*w-(w>0.72?Math.pow((w-0.72)/0.28,2)*0.28:0); g+=tf*CLAMP(wf,0.5,1); } return cp.mu*g/(i1-i0+1);
@@ -498,7 +498,7 @@ function stepCar(car,inp,dt,T){
   } else sIn+=(rawSteer-sIn)*Math.min(1,dt*(car.assistSteer?24:34));
   car.steerIn=CLAMP(sIn,-1,1);
   let steerTarget=car.steerIn*dmax*(1-0.35*car.wingDmg);
-  { const mr=(5.5/(1+vms/26)+2.0)*dmax; car.steer+=CLAMP(steerTarget-car.steer,-mr*dt,mr*dt); }
+    { const mr=(5.5/(1+vms/26)+2.0)*dmax; car.steer+=CLAMP(steerTarget-car.steer,-mr*dt,mr*dt); }
   const delta=car.steer;
   // ----- surface / environment -----
   const nr=trackNearest(T,car.x,car.z,car.hint); car.hint=nr.i; car.d=nr.d; car.s=nr.s;
@@ -543,9 +543,10 @@ function stepCar(car,inp,dt,T){
   car.lockF=false;
   if(FbF>FmaxF*0.97){ if(car.assistABS) FbF=FmaxF*0.88; else { FbF=FmaxF*0.97; car.lockF=true; } }
   if(FbR>FmaxR*0.97){ FbR=car.assistABS?FmaxR*0.88:FmaxR*0.97; }
+  if(car.assistSteer){ const lu=Math.min(1,m*Math.abs(car.ay||0)*(C.a/C.L)/Math.max(FmaxR,1)), capB=FmaxR*0.85*Math.sqrt(Math.max(0.12,1-lu*lu)); if(FbR>capB){ FbF=Math.min(FmaxF*0.88,FbF+(FbR-capB)*0.5); FbR=capB; } } /* beginner: braking while cornering never locks the rear into a spin */
   if(vms<0.5){ FbF=Math.min(FbF,FmaxF*0.5); FbR=Math.min(FbR,FmaxR*0.5); }
   // ----- power unit -----
-  let drive=0, wheelspin=false; const thr=car.thr*(car.hold?0:1);
+  let drive=0, wheelspin=false; const thr=car.thr*(car.hold?0:1)*(car.assistSteer&&car.isH?CLAMP(1-(Math.abs(car.slipR||0)-0.05)*14,0.15,1):1); /* beginner: lift when the rear starts to slide */
   if(thr>0.01&&car.shiftT<=0.02){
     let ers=0; const mode=car.ersMode; if(car.ers>0&&thr>0.7){ ers=C.Pk*(mode===0?0.5:mode===2?1.0:0.85); if(car.boost) ers=C.Pk; car.ers-=ers*thr*dt; }
     const ef=engineForce(rpmEff,car.gear), Ptot=(ef.P*(car.rpm>=C.rpmMax?0:1)+ers)*(car.power||1)*thr;
@@ -579,7 +580,7 @@ function stepCar(car,inp,dt,T){
   // low speed stabilisation (kills lateral creep when almost stopped)
   const lowK=1-SMOOTH((vms-2)/6); FyB+=-car.v*m*10*lowK;
   M+=-(1300+35*vms)*car.r-car.r*lowK*6000;
-  if(car.assistSteer){ const ov=Math.abs(car.slipR)-0.09; if(ov>0) M-=CLAMP(car.r*14000*ov,-16000,16000); }
+  if(car.assistSteer){ const ov=Math.abs(car.slipR)-(car.isH?0.06:0.09); if(ov>0) M-=CLAMP(car.r*(car.isH?26000:14000)*ov,-24000,24000); }
   // slope / grade (none on flat circuits) and kerb vibration
   let ayExtra=0; if(sf.bump&&vms>10) ayExtra=(Math.sin(performance_now_s()*90)*0.6)*g*0.15;
   // ----- integrate body frame -----
@@ -612,8 +613,8 @@ function integrateBody(car,dt,T){
     if(vn>0){ const e=0.18; vx-=(1+e)*vn*nx; vz-=(1+e)*vn*nz; const tx=-nz, tz=nx; const vt=vx*tx+vz*tz; const dvt=Math.sign(vt)*Math.min(Math.abs(vt),0.35*(1+e)*vn); vx-=dvt*tx; vz-=dvt*tz;
       { let dp=car.psi-T.psi[nr2.i]; while(dp>Math.PI) dp-=2*Math.PI; while(dp<-Math.PI) dp+=2*Math.PI; if(Math.abs(dp)<1.3) car.psi-=dp*Math.min(1,5*dt); }
       const spn=Math.sin(car.psi), cpn=Math.cos(car.psi); car.u=vx*spn-vz*cpn; car.v=vx*cpn+vz*spn; car.impact=Math.max(car.impact,vn); car.wall=true;
-      const dmg=Math.max(0,vn-4)/45; car.wingDmg=Math.min(1,car.wingDmg+dmg*0.8); car.floorDmg=Math.min(1,car.floorDmg+dmg*0.4); car.chassis=(car.chassis||0)+Math.max(0,vn-12)/24; car.r*=0.7;
-      if(car.punct&&vn>9&&dmgRnd()<(vn-9)/22){ const right=(nx*Math.cos(car.psi)+nz*Math.sin(car.psi))>0; punctureTyre(car,(right?1:0)+(dmgRnd()<0.5?0:2),'wall'); } }
+      const dmg=Math.max(0,vn-4)/45*(car.isH&&car.assistSteer?0.35:1); car.wingDmg=Math.min(1,car.wingDmg+dmg*0.8); car.floorDmg=Math.min(1,car.floorDmg+dmg*0.4); car.chassis=(car.chassis||0)+Math.max(0,vn-12)/24*(car.assistSteer&&car.isH?0.3:1); car.r*=0.7;
+      if(car.punct&&vn>9&&dmgRnd()<(vn-9)/22*(car.isH&&car.assistSteer?0.3:1)){ const right=(nx*Math.cos(car.psi)+nz*Math.sin(car.psi))>0; punctureTyre(car,(right?1:0)+(dmgRnd()<0.5?0:2),'wall'); } }
   };
   if(ad>wallD){ const sgn=nr2.d>0?1:-1; hitBarrier(nr2.rx*sgn,nr2.rz*sgn,ad-wallD); }
   // pit wall between the track and the pit lane (full-width part of the lane only): you stay on the side you came from
@@ -671,7 +672,7 @@ function raceSetup(cfg){
   const Lt=T.N*T.ds; R.Lt=Lt; R.totalLaps=cfg.mode==='race'?cfg.laps:999; R.taLaps=cfg.mode==='quali'?Math.min(cfg.laps||3,3):(cfg.laps||3); R.pitCompound=cfg.pitCompound||'medium';
   // human car
   T.fuelMul=1.15; const H=newCar(T,{compound:cfg.compound,fuel:Math.min(100,Math.round(14+R.totalLaps*2.0*(Lt/5600))),mode:cfg.mode});
-  H.assistABS=cfg.abs!==false; H.assistTC=cfg.tc!==false; H.assistSteer=cfg.steerAssist!==false; H.auto=cfg.auto!==false;
+  H.assistABS=cfg.abs!==false; H.assistTC=cfg.tc!==false; H.assistSteer=cfg.steerAssist!==false; H.assistBrake=!!cfg.brakeAssist; H.auto=cfg.auto!==false;
   if(cfg.mode!=='race') H.fuel=Math.min(H.fuel,22);
   H.isH=true; H.id=0; H.name=cfg.name||'YOU'; H.team=cfg.team||0; H.code='YOU'; H.lapsDone=0; H.prog=0; H.finished=false; H.bestLap=null; H.lastLap=null; H.lapStart=0; H.pits=0; H.pitStop=0; H.pitFlag=false; H.stopT=0;
   H.v=0; H.sPrev=0; H.drsArmed=false; H.pitWarn=false; H.penTime=0; H.started=false; H.lapNo=1;
@@ -908,8 +909,9 @@ function rcPassCheck(R){ const H=R.H, rc=R.rc; if(H.dnf||H.finished||R.state!=='
   const sc=rc.sc; if(sc&&(sc.ph==='out'||sc.ph==='in')) chk(sc,sc.prog,'SC'); }
 function rcUpdate(R,dt){ const rc=R.rc, H=R.H, T=R.T, hw=T.width/2; if(!rc||R.mode!=='race'||(R.state!=='racing'&&R.state!=='finished')) return;
   /* retirements */
+  if(H.assistSteer&&(H.chassis||0)>0.9) H.chassis=0.9;
   if(!H.dnf&&!H.finished&&R.state==='racing'){ const fl=rcFlats(H); if((H.chassis||0)>=1||fl>=3){ rcRetire(H,fl>=3?'tyres':'damage'); H.boxReq=false; H.autoPit=null; R.state='finished'; H.parked=false; raceMsg('💥 DNF — '+RC_WHY[H.dnfWhy]+' · חוזר אוטומטית למוסך',6000,'bad'); try{ if(ENG.on()) ENG.say(L('זהו, הרכב פגוע מדי. אנחנו פורשים. מחזירים אותו למוסך.','That is it, the car is too damaged. We are retiring it, bringing it back to the garage.'),3); }catch(e){} } }
-  if((H.chassis||0)>0.5&&!rc.chWarn&&!H.dnf){ rc.chWarn=true; try{ if(ENG.on()) ENG.say(L('נזק כבד לשלדה. עוד פגיעה אחת ואנחנו בחוץ.','Heavy chassis damage. One more big hit and we are out.'),2); }catch(e){} }
+  if((H.chassis||0)>0.5&&!rc.chWarn&&!H.dnf&&!H.assistSteer){ rc.chWarn=true; try{ if(ENG.on()) ENG.say(L('נזק כבד לשלדה. עוד פגיעה אחת ואנחנו בחוץ.','Heavy chassis damage. One more big hit and we are out.'),2); }catch(e){} }
   for(const A of R.ais) if(!A.dnf&&!A.finished&&((A.chassis||0)>=1||rcFlats(A)>=3)) rcRetire(A,'contact');
   rcEvents(R);
   /* yellow zones around every car that is off, spinning or stopped */
@@ -2099,7 +2101,32 @@ function autoPitInput(H,T,R){ const Lt=T.N*T.ds, g=pitGeo(T), hw=T.width/2; cons
   const dmax=0.56/(1+Math.pow(u/33,2)); const st=CLAMP(Math.atan(curv*CAR.L)/dmax,-1,1); const err=u-vt;
   return {thr:err<-0.4?1:CLAMP(-err*0.6+0.4,0,1)*(err<0.3?1:0),brk:err>0.4?CLAMP(err*0.22,0,1):0,steer:st,kbd:false,thrKbd:false}; }
 function cyclePitTyre(){ const o=['soft','medium','hard','inter','wet']; RACE.pitCompound=o[(o.indexOf(RACE.pitCompound)+1)%o.length]; raceMsg('צמיג לפיט: '+COMPOUNDS[RACE.pitCompound].name,1800); }
-function doReset(){ const R=RACE,H=R.H,T=R.T; if(R.state==='grid'||R.state==='lights') return; const nr=trackNearest(T,H.x,H.z,H.hint); const p=trackPos(T,nr.s,0); H.x=p.x; H.z=p.z; H.psi=p.psi; H.u=0; H.v=0; H.r=0; H.steer=0; H.steerIn=0; H.hint=nr.i; if(R.mode==='race'){ H.penTime+=3; raceMsg('החזרה לטראק +3 שנ׳',2500,'bad'); } else raceMsg('הוחזרת לטראק',1500); }
+/* steering assist (beginner): the keys / tilt ask for a direction across the track rather than a wheel angle.
+   No input = run parallel to the road (following its bends); full input = cut across at a safe angle; near the edge the angle outward shrinks.
+   A yaw-rate loop turns that into the wheel angle, so taps and late releases cannot set up a fishtail. */
+function steerHelp(H,T,inp){ H._sat=0; H._us=0; if(!H.assistSteer||H.inLane||H.pitLim||H.servicing||H.rev||H.u<8) return inp; const hw=T.width/2; if(Math.abs(H.d)>hw+6) return inp;
+  const u=H.u, N=T.N, ix=k=>((Math.floor(k/T.ds)%N)+N)%N, i=ix(H.s+u*0.25), j=ix(H.s+u*0.25+T.ds*3);
+  const W=a=>Math.atan2(Math.sin(a),Math.cos(a)), he=W(H.psi-T.psi[i]), rT=u*W(T.psi[j]-T.psi[i])/(T.ds*3);
+  const md=CLAMP(0.13+4/u,0.13,0.6), si=CLAMP(inp.steer||0,-1,1); let hd=si*md;
+  const ex=Math.abs(H.d)-(hw-1.4); if(ex>0) hd-=Math.sign(H.d)*Math.min(0.5,ex*0.09);
+  const rDes=rT+2.4*W(hd-he), dl=(C_L=>C_L*rDes/u+0.9*C_L*(rDes-(H.r||0))/u)(CAR.L), dmx=0.56/(1+Math.pow(u/33,2));
+  const o=Object.assign({},inp); o.steer=CLAMP(dl/dmx,-1,1); o.kbd=false; H._sat=Math.abs(dl/dmx)>0.97?(H._sat||0)+1:0; H._us=(Math.abs(rDes)>0.12&&(rDes-(H.r||0))*Math.sign(rDes)>0.14)?(H._us||0)+1:0; return o; }
+/* braking assist (beginner): looks down the road and brakes for the next corner if the car is coming in too fast */
+function brakeAssist(H,T,R,inp){ if(!H.assistBrake||H.inLane||H.pitLim||H.servicing||H.u<14||H.rev) return inp; const hw=T.width/2; if(Math.abs(H.d)>hw+1.5) return inp;
+  const wet=T.wx?T.wx.wet:0; const wd=Math.round((H.wingDmg||0)*10)/10; if(!R._ba||Math.abs(R._ba.wet-wet)>0.08||R._ba.wd!==wd) R._ba={wet:wet,wd:wd,P:buildProfile(T,1.42*(1-0.33*wet)*(1-0.25*wd),1)}; const P=R._ba.P, N=T.N, aB=21*(1-0.3*wet), u=H.u;
+  let vmin=1e9; const reach=u*u/(2*aB)+u*0.35+8; for(let k=0;k<=reach;k+=T.ds*2){ const i=((Math.floor((H.s+k)/T.ds)%N)+N)%N, va=Math.sqrt(P[i]*P[i]+2*aB*Math.max(0,k-u*0.25)); if(va<vmin) vmin=va; }
+  H.baOn=false; if(H._sat>2){ const o=Object.assign({},inp); o.thr=0; o.thrKbd=false; o.brk=Math.max(o.brk||0,0.3); H.baOn=true; return o; } /* at full lock and still running wide: lift and scrub speed */
+  if(H._us>3&&(inp.thr||0)>0.25){ const o=Object.assign({},inp); o.thr=0.25; o.thrKbd=false; return o; } /* the car is not turning as much as asked: do not add power */
+  if(u<=vmin*0.97) return inp; const o=Object.assign({},inp);
+  if(u>vmin*1.01){ o.brk=Math.max(o.brk||0,CLAMP((u-vmin)/5,0.35,1)); o.thr=0; o.thrKbd=false; H.baOn=true; } else o.thr=Math.min(o.thr||0,0.35);
+  return o; }
+/* beginner: a car stopped off the road, beached or facing the wrong way is put back on track by itself after a moment */
+let recovT=0;
+function autoRecover(H,T,R,dt){ if(H.assistSteer){ if(H.wingDmg>0.45) H.wingDmg=0.45; if(H.floorDmg>0.45) H.floorDmg=0.45; } /* beginner: the car always stays drivable */
+  if(!H.assistSteer||H.pk||H.parked||H.servicing||H.hold||H.inLane||H.finished||H.dnf||!(R.state==='racing'||R.state==='flying')){ recovT=0; return; }
+  const hw=T.width/2, i=H.hint|0, hd=Math.abs(Math.atan2(Math.sin(H.psi-T.psi[i]),Math.cos(H.psi-T.psi[i]))), bad=(H.u<7&&hd>1.7)||(H.u<1.2&&(H.surf!=='asphalt'||H.wall||Math.abs(H.d)>hw+0.5))||(H.u<5&&Math.abs(H.d)>hw+4);
+  recovT=bad?recovT+dt:Math.max(0,recovT-dt*2); if(recovT>2.2){ recovT=0; doReset(true); } }
+function doReset(auto){ const R=RACE,H=R.H,T=R.T; if(R.state==='grid'||R.state==='lights') return; const nr=trackNearest(T,H.x,H.z,H.hint); const p=trackPos(T,nr.s,0); H.x=p.x; H.z=p.z; H.psi=p.psi; H.u=0; H.v=0; H.r=0; H.steer=0; H.steerIn=0; H.hint=nr.i; if(auto===true){ raceMsg('🔄 הוחזרת אוטומטית למסלול',2200); return; } if(R.mode==='race'){ H.penTime+=3; raceMsg('החזרה לטראק +3 שנ׳',2500,'bad'); } else raceMsg('הוחזרת לטראק',1500); }
 function togglePause(){ if(!running) return; paused=!paused; if(paused&&typeof HAP!=='undefined') HAP.stop(); $('pause').style.display=paused?'flex':'none'; if(AUD.ctx){ paused?AUD.ctx.suspend():AUD.ctx.resume(); } }
 window.addEventListener('gamepadconnected',e=>{ try{ raceMsg('בקר מחובר: '+String(e.gamepad.id).slice(0,40)+' ('+(e.gamepad.mapping||'לא סטנדרטי')+')',4000); }catch(_){} });
 window.addEventListener('gamepaddisconnected',()=>{ try{ raceMsg('הבקר התנתק',2000); }catch(_){} });
@@ -2700,7 +2727,7 @@ ENG.reset();
 window.__ENG=ENG;
 
 // ================= App: menu, race flow, main loop =================
-const CFG={tiltZero:'upright',haptics:true,eng:true,line:true,track:'monza',mode:'race',season:'2026',laps:5,compound:'soft',gridPos:10,difficulty:'medium',team:0,abs:true,tc:true,steerAssist:true,steerSens:1,auto:true,wearScale:1,quality:'high',touch:false,pitCompound:'hard',cpFov:0,weather:'real',incidents:'real',tod:'day'};
+const CFG={tiltZero:'upright',haptics:true,eng:true,line:true,track:'monza',mode:'race',season:'2026',laps:5,compound:'soft',gridPos:10,difficulty:'medium',team:0,abs:true,tc:true,steerAssist:true,brakeAssist:true,steerSens:1,auto:true,wearScale:1,quality:'high',touch:false,pitCompound:'hard',cpFov:0,weather:'real',incidents:'real',tod:'day'};
 // ---- settings & records: browser storage, mirrored to the host app (base44) when the game runs inside it ----
 // Embedded pages often lose their own storage (Safari / in-app browsers), so the host keeps a copy per user:
 //   game -> host  {type:'f1-storage-get'}                        on start
@@ -2746,7 +2773,7 @@ let menuStep=null, menuPrev='track', menuTouched=false;
 const STEPS=[['track','🗺️','מסלול'],['mode','🏁','מצב משחק'],['team','🏎️','קבוצה'],['tyre','🛞','צמיגים'],['race','🌦️','פרטי המרוץ'],['go','✅','סיכום']];
 const MODE_INFO={race:['🏁','מרוץ','זינוק מול 21 נהגים, צמיגים, פיטים ואסטרטגיה'],quali:['⏱️','מקצה דירוג','Q1–Q3: ההקפה המהירה קובעת את מקום הזינוק'],ta:['🎯','סיבוב מדידה','לבד על המסלול נגד השעון — לשבור שיאים'],free:['🛣️','אימון חופשי','בלי לחץ ובלי יריבים — ללמוד את המסלול']};
 const CTRL_PRESETS=[['kbd','⌨️ מקלדת / בקר / הגה','מחשב: מקלדת, שלט Xbox/PS או הגה',{touch:false,tilt:false}],['touch','👆 כפתורי מגע','נייד/טאבלט: כפתורים על המסך',{touch:true,tilt:false}],['tilt','📱 הטיית הנייד','מסובבים את הנייד כמו הגה',{touch:true,tilt:true}]];
-const ASSIST_PRESETS=[['easy','🟢 מתחיל','ABS, בקרת אחיזה, תיבה אוטומטית, קו עזר',{abs:true,tc:true,steerAssist:true,auto:true,line:true}],['mid','🟡 מתקדם','ABS ובקרת אחיזה בלבד',{abs:true,tc:true,steerAssist:false,auto:true,line:false}],['pro','🔴 מקצוען','בלי עזרים, הילוכים ידניים',{abs:false,tc:false,steerAssist:false,auto:false,line:false}]];
+const ASSIST_PRESETS=[['easy','🟢 מתחיל','בלימה אוטומטית לפני פניות, ABS, בקרת אחיזה, קו עזר, נזק מופחת',{abs:true,tc:true,steerAssist:true,brakeAssist:true,auto:true,line:true}],['mid','🟡 מתקדם','ABS ובקרת אחיזה בלבד',{abs:true,tc:true,steerAssist:false,brakeAssist:false,auto:true,line:false}],['pro','🔴 מקצוען','בלי עזרים, הילוכים ידניים',{abs:false,tc:false,steerAssist:false,brakeAssist:false,auto:false,line:false}]];
 const TYRE_INFO={soft:['רך','הכי מהיר — אבל נשחק מהר',5,2],medium:['בינוני','איזון בין מהירות לעמידות',4,3],hard:['קשה','מחזיק הכי הרבה הקפות, איטי יותר',3,5],inter:['אינטרמידיאט','לגשם קל או מסלול שמתייבש',3,3],wet:['גשם מלא','לגשם כבד ושלוליות',2,3]};
 const WX_INFO=[['dry','☀️','יבש','שמש ומסלול יבש'],['rain','🌧️','גשום','מסלול רטוב — צריך צמיגי גשם'],['real','🌍','אמיתי','מזג האוויר שיש עכשיו במעגל האמיתי']];
 const ctrlNow=()=>CFG.tilt?'tilt':(CFG.touch?'touch':'kbd');
@@ -2805,7 +2832,7 @@ function buildMenu(){
   /* settings */
   h+='<div class="scr" data-s="set"><h2>⚙️ הגדרות</h2><p class="lead">נשמרות לפעם הבאה. חוזרים לתפריט עם "חזרה".</p><div class="sec">איך נוהגים?</div><div class="pcards" id="cCtrl">'+CTRL_PRESETS.map(p=>'<div class="pcard'+(ctrlNow()===p[0]?' sel':'')+'" data-v="'+p[0]+'"><b>'+p[1]+'</b><span>'+p[2]+'</span></div>').join('')+'</div>';
   h+='<div class="sec">רמת עזרים</div><div class="pcards" id="cAssist">'+ASSIST_PRESETS.map(p=>'<div class="pcard'+(assistNow()===p[0]?' sel':'')+'" data-v="'+p[0]+'"><b>'+p[1]+'</b><span>'+p[2]+'</span></div>').join('')+'</div>';
-  h+='<div class="sec">כל עזר בנפרד</div><div class="chips optchips" id="cOpt">'+[['abs','ABS'],['tc','בקרת אחיזה'],['steerAssist','סיוע היגוי למקלדת'],['auto','תיבה אוטומטית'],['line','קו עזר (L)'],['eng','מהנדס קולי (H)'],['haptics','📳 רטט (נייד / שלט)']].map(x=>'<div class="chip'+(CFG[x[0]]?' sel':'')+'" data-v="'+x[0]+'">'+x[1]+'</div>').join('')+'</div><div class="chips" style="margin-top:6px"><div class="chip" id="hapTest">📳 בדוק רטט</div><span id="hapStat" style="align-self:center;color:#9aa;font-size:13px"></span></div>';
+  h+='<div class="sec">כל עזר בנפרד</div><div class="chips optchips" id="cOpt">'+[['abs','ABS'],['tc','בקרת אחיזה'],['brakeAssist','בלימה אוטומטית'],['steerAssist','סיוע היגוי + נזק מופחת'],['auto','תיבה אוטומטית'],['line','קו עזר (L)'],['eng','מהנדס קולי (H)'],['haptics','📳 רטט (נייד / שלט)']].map(x=>'<div class="chip'+(CFG[x[0]]?' sel':'')+'" data-v="'+x[0]+'">'+x[1]+'</div>').join('')+'</div><div class="chips" style="margin-top:6px"><div class="chip" id="hapTest">📳 בדוק רטט</div><span id="hapStat" style="align-self:center;color:#9aa;font-size:13px"></span></div>';
   h+='<div class="sec">מהנדס המירוץ</div>'+'<div class="chips" id="cVoice" style="margin-top:6px"><div class="chip" data-a="test">🔊 בדוק קול מהנדס</div><div class="chip" data-a="lang">🌐 Engineer: '+(CFG.engLang==='he'?'עברית':'English')+'</div><div class="chip" data-a="key">🔑 קול אנושי (ElevenLabs)</div></div>';
   { const sS=Math.min(1.6,Math.max(0.4,+CFG.steerSens||1));
     h+='<div class="sec">רגישות הגה (שלט / גויסטיק)</div><div style="display:flex;align-items:center;gap:10px;margin:2px 0 6px"><span style="color:#9aa;font-size:12px">עדין</span><input id="cSens" type="range" min="0.4" max="1.6" step="0.05" value="'+sS+'" style="flex:1;accent-color:#e10600;height:24px;cursor:pointer"><span style="color:#9aa;font-size:12px">חד</span><span id="cSensV" style="min-width:48px;text-align:center;color:#e8ebf0;font-variant-numeric:tabular-nums">'+sS.toFixed(2)+'×</span></div>'; }
@@ -2851,11 +2878,11 @@ function guideSlides(){ const c=CFG.tilt?'tilt':(CFG.touch?'touch':'kbd'); const
     tilt:R('📱','מחזיקים את הנייד לרוחב ו<b>מסובבים אותו כמו הגה</b>. נקודת האפס היא <b>נייד זקוף וישר</b> (מסך מולכם, מאונך לרצפה). אפשר לשנות בהגדרות ל"איך שמחזיקים בזינוק", ובמהלך הנסיעה לכייל מחדש בכפתור CAL.')+R('⬆️','<b>הטיה קדימה</b> (מסך כלפי מטה) — גז. <b>הטיה אחורה</b> — בלם. אפשר גם ללחוץ על GAS/BRK.')+R('🔄','הכיוון הפוך? בתפריט ⚙️ הגדרות: "הפוך כיוון היגוי" / "הפוך גז/בלם". לבדיקת החיישן: "📱 בדוק חיישן".')};
   return [
    ['ברוכים הבאים ל-F1 SIM','<p>שלושה צעדים ואתם על המסלול:</p>'+R('🗺️','<b>בוחרים מסלול</b> במסך הראשון — מונזה, ספא, מונקו, סוזוקה ועוד.')+R('🏁','<b>עוברים מסך אחרי מסך</b>: מצב משחק, קבוצה, צמיגים ופרטי המרוץ — בכל מסך בוחרים בלחיצה.')+R('🌇','ב<b>פרטי המרוץ</b> בוחרים גם מזג אוויר (יבש, גשם או אמיתי) ו<b>שעה ביום</b> — יום, שקיעה או לילה תחת פנסי הצפה.')+R('▶️','במסך הסיכום לוחצים <b>התחל</b>. הכל נשמר — בפעם הבאה התפריט נפתח ישר בסיכום.')+R('⚙️','שליטה (מקלדת, מגע, הטיה) ועזרים — בכפתור <b>הגדרות</b> למעלה.')+'<video class="gvid" src="assets/tutorial.mp4" controls playsinline preload="none" poster="assets/tutorial.jpg" onerror="this.remove()"></video>'],
-   ['שליטה במכונית','<p style="margin:0 0 4px;color:#9aa3b2">לפי ההגדרה שלכם ('+({kbd:'מקלדת / בקר',touch:'כפתורי מגע',tilt:'הטיית הנייד'})[c]+'). משנים בלשונית 🎮 שליטה.</p>'+ctrl[c]+R('🟢','מתחילים? בחרו <b>רמת עזרים "מתחיל"</b>: ABS ובקרת אחיזה מונעים נעילה והחלקה, וקו העזר מראה איפה לבלום (אדום) ולהאיץ (ירוק).')],
+   ['שליטה במכונית','<p style="margin:0 0 4px;color:#9aa3b2">לפי ההגדרה שלכם ('+({kbd:'מקלדת / בקר',touch:'כפתורי מגע',tilt:'הטיית הנייד'})[c]+'). משנים בלשונית 🎮 שליטה.</p>'+ctrl[c]+R('🟢','<b>רמת עזרים "מתחיל"</b> (ברירת המחדל): <b>בלימה אוטומטית</b> לפני פניות אם נכנסים מהר מדי, היגוי יציב, ABS ובקרת אחיזה, נזק מופחת בלי פרישה, ו<b>חזרה אוטומטית למסלול</b> אם נתקעים או מסתובבים. קו העזר מראה איפה לבלום (אדום) ולהאיץ (ירוק). מרגישים בטוחים? עברו ל"מתקדם".')],
    ['מה רואים על המסך','<div>'+R('🔢','<b>במרכז למטה:</b> הילוך, מהירות, סל"ד, סוללת ERS ו-DRS.')+R('🏆','<b>משמאל למעלה:</b> טבלת המקומות והפערים.')+R('⏱️','<b>מימין למעלה:</b> זמן ההקפה, ההקפה האחרונה והטובה, ו-Δ מול השיא שלכם (ירוק = מהר יותר).')+R('🛞','<b>משמאל למטה:</b> ארבעת הצמיגים — כחול קר, ירוק בחלון האחיזה, אדום חם מדי. הפס מראה כמה נשאר מהצמיג.')+R('🗺️','<b>מפה קטנה</b> — איפה אתם ואיפה היריבים.')+'</div>'],
    ['DRS ו-ERS — מהירות נוספת','<div>'+R('🟩','<b>DRS</b> פותח את הכנף האחורית בישורות. באזור המסומן, אם אתם עד שנייה אחרי המכונית שלפניכם, לחצו '+K('Space')+' / DRS. נסגר אוטומטית בבלימה.')+R('🔋','<b>ERS</b> — סוללה חשמלית. '+K('B')+' בוסט מלא לעקיפה, '+K('V')+' מחליף מצב (חסכוני / מאוזן / התקפי). נטענת בבלימה.')+'</div>'],
    ['צמיגים ופיטסטופ','<div>'+R('🔴','<b>רך</b> מהיר ונשחק מהר · <b>בינוני</b> · <b>קשה</b> איטי ועמיד · <b>אינטר / גשם</b> למסלול רטוב.')+R('🅿️','צריכים צמיגים? לחצו '+K('P')+' / <b>BOX</b> — המכונית נכנסת לבד לפיט, הצוות מחליף צמיגים (וכנף אם נפגעה) ואתם יוצאים. השליטה חוזרת אחרי היציאה.')+R('🔁',K('T')+' בוחר איזה צמיג יולבש. בשורת הפיט רואים כמה זמן מפסידים ובאיזה מקום תחזרו.')+'</div>'],
-   ['נזק, פנצ׳ר והמהנדס','<div>'+R('💥','פגיעה בקיר או במכונית שוברת את <b>הכנף הקדמית</b> — פחות אחיזה בפניות ותת-היגוי. נזק קשה = כדאי לפיט.')+R('⭕','מכה חזקה או צמיג שחוק עד הסוף עלולים לגרום ל<b>פנצ׳ר</b> — הגלגל מסומן ✕. נוסעים לאט ולוחצים P.')+R('🎧','<b>המהנדס</b> מדבר איתכם ברדיו: עקיפות, DRS, צמיגים, מזג אוויר, ומתי לעשות BOX. '+K('H')+' מפעיל/מכבה.')+R('🔧','<b>נזק לשלדה</b> מצטבר ממכות קשות ולא מתוקן בפיט. ב-100% (או עם שלושה צמיגים תקורים) — <b>DNF</b>: הרכב חוזר לבד למוסך והמרוץ נגמר.')+'</div>'],
+   ['נזק, פנצ׳ר והמהנדס','<div>'+R('💥','פגיעה בקיר או במכונית שוברת את <b>הכנף הקדמית</b> — פחות אחיזה בפניות ותת-היגוי. נזק קשה = כדאי לפיט.')+R('⭕','מכה חזקה או צמיג שחוק עד הסוף עלולים לגרום ל<b>פנצ׳ר</b> — הגלגל מסומן ✕. נוסעים לאט ולוחצים P.')+R('🎧','<b>המהנדס</b> מדבר איתכם ברדיו: עקיפות, DRS, צמיגים, מזג אוויר, ומתי לעשות BOX. '+K('H')+' מפעיל/מכבה.')+R('🔧','<b>נזק לשלדה</b> מצטבר ממכות קשות ולא מתוקן בפיט. ב-100% (או עם שלושה צמיגים תקורים) — <b>DNF</b>: הרכב חוזר לבד למוסך והמרוץ נגמר. ברמת "מתחיל" הנזק מופחת ואין פרישה בגלל נזק.')+'</div>'],
    ['דגלים וסייפטי קאר','<div>'+R('🟨','<b>דגל צהוב</b> — מכונית תקועה או מסתובבת לפניכם (צהוב כפול = על המסלול). אסור לעקוף באזור. עקיפה = עונש 5 שנ׳.')+R('🚗','<b>סייפטי קאר</b> — מכונית פרשה על המסלול או תאונה. כולם מתייצבים בטור, אסור לעקוף (גם לא את הסייפטי קאר). כשהוא נכנס לפיט — עקיפה מותרת רק אחרי קו הזינוק.')+R('🟥','<b>דגל אדום</b> — תאונה קשה מאוד (מעל ~230 קמ״ש) או כמה מכוניות בחוץ. המרוץ נעצר, מחליפים צמיגים ומתקנים, וממשיכים בזינוק עומד לפי הסדר. בהקפה האחרונה — המרוץ נגמר לפי הסדר.')+R('⚙️','כמה תקלות ותאונות יהיו ליריבים — במסך פרטי המרוץ: כבוי / מציאותי / הרבה.')+R('🏁','זהו! בהצלחה — ואל תשכחו לבלום לפני הפנייה, לא בתוכה.')+'</div>']]; }
 function openGuide(i){ guideI=i||0; const g=$('guide'); g.style.display='flex'; renderGuide(); }
 function closeGuide(){ const g=$('guide'); g.style.display='none'; const v=g.querySelector('video'); if(v) v.pause(); if(!CFG.seenGuide){ CFG.seenGuide=true; saveCfg(); } }
@@ -2870,7 +2897,7 @@ function startRace(){
   setTimeout(()=>{ try{
     if(!renderer){ initRenderer(); buildHUD(); } else applyShadowQuality();
     audioInit(); if(AUD.ctx) AUD.ctx.resume();
-    const R=raceSetup({track:CFG.track,mode:CFG.mode,season:CFG.season,laps:CFG.laps,compound:CFG.compound,gridPos:CFG.gridPos,difficulty:CFG.difficulty,incidents:CFG.incidents,team:CFG.team,abs:CFG.abs,tc:CFG.tc,steerAssist:CFG.steerAssist,auto:CFG.auto,wearScale:CFG.wearScale,pitCompound:CFG.pitCompound,mp:MP.on});
+    const R=raceSetup({track:CFG.track,mode:CFG.mode,season:CFG.season,laps:CFG.laps,compound:CFG.compound,gridPos:CFG.gridPos,difficulty:CFG.difficulty,incidents:CFG.incidents,team:CFG.team,abs:CFG.abs,tc:CFG.tc,steerAssist:CFG.steerAssist,brakeAssist:CFG.brakeAssist,auto:CFG.auto,wearScale:CFG.wearScale,pitCompound:CFG.pitCompound,mp:MP.on});
     onResize(); buildWorld(R.T); drawMiniBG(R.T); weatherInit(R,CFG);
     carObjs.forEach(o=>{ scene.remove(o.grp); }); carObjs=[]; if(ghostObj){ scene.remove(ghostObj.grp); ghostObj=null; }
     carObjs.push(makeCar(CFG.team,CFG.compound)); R.ais.forEach(a=>carObjs.push(makeCar(a.team,a.compound)));
@@ -2942,10 +2969,10 @@ function collide(H,R){ const fx=Math.sin(H.psi), fz=-Math.cos(H.psi), rx=Math.co
     // damage once per impact (not every frame while touching), scaled by closing speed; a hit from behind hurts the floor, not the front wing
     const closing=Math.abs(rel), fresh=R.t-(A.hitT===undefined?-9:A.hitT)>0.6; if(!fresh||(closing<1.5&&Math.abs(lf)>3.3)) continue; A.hitT=R.t;
     const sev=Math.min(1,closing/25+0.05), front=lf>3.3, rear=lf<-3.3;
-    H.wingDmg=Math.min(1,H.wingDmg+sev*(front?0.35:rear?0:0.14)); H.floorDmg=Math.min(1,H.floorDmg+sev*(rear?0.12:0.1)); H.chassis=(H.chassis||0)+Math.max(0,sev-0.35)*0.45; A.chassis=(A.chassis||0)+Math.max(0,sev-0.35)*0.45; H.impact=Math.max(H.impact,closing*0.5);
+    { const bk=H.assistSteer?0.15:1; H.wingDmg=Math.min(1,H.wingDmg+bk*sev*(front?0.35:rear?0:0.14)); H.floorDmg=Math.min(1,H.floorDmg+bk*sev*(rear?0.12:0.1)); } H.chassis=(H.chassis||0)+Math.max(0,sev-0.35)*0.45*(H.assistSteer?0.2:1); A.chassis=(A.chassis||0)+Math.max(0,sev-0.35)*0.45; H.impact=Math.max(H.impact,closing*0.5);
     // the other car is damaged too (front wing if it hit us from behind), and wheel-to-wheel or nose-to-tyre contact can cut a tyre
     A.wingDmg=Math.min(1,(A.wingDmg||0)+sev*(rear?0.35:front?0:0.14)); if(!A.punct) A.punct=[0,0,0,0];
-    if(!front&&!rear&&R.rnd()<sev*0.35) punctureTyre(H,(sgn>0?1:0)+(lf>0?0:2),'contact'); if(rear&&R.rnd()<sev*0.3) punctureTyre(H,2+(R.rnd()<0.5?0:1),'contact');
+    if(!front&&!rear&&R.rnd()<sev*(H.assistSteer?0.08:0.35)) punctureTyre(H,(sgn>0?1:0)+(lf>0?0:2),'contact'); if(rear&&R.rnd()<sev*(H.assistSteer?0.06:0.3)) punctureTyre(H,2+(R.rnd()<0.5?0:1),'contact');
     if(!front&&!rear&&R.rnd()<sev*0.3) punctureTyre(A,(sgn>0?0:1)+(lf>0?2:0),'contact'); if(front&&R.rnd()<sev*0.3) punctureTyre(A,2+(R.rnd()<0.5?0:1),'contact');
     if(R.t-lastHit>0.8){ lastHit=R.t; raceMsg('CONTACT!',1500,'bad'); thump(0.25+sev); HAP.pulse(0.5+0.5*Math.min(1,sev),0.7,200,[60,30,50]); for(let k=0;k<10;k++) emit(partSpark,H.x+rx*lr*0.5,(H.elev||0)+0.2,H.z+rz*lr*0.5,(Math.random()-0.5)*8,Math.random()*4,(Math.random()-0.5)*8,0.5,1,0.8,0.3); } } }
 
@@ -2966,6 +2993,7 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
       else if(H.pk){ inp2={thr:0,brk:0,steer:0,kbd:false}; }
       else { const gd=garageDrive(H,T); if(gd.park){ startPark(H,T); inp2={thr:0,brk:0,steer:0,kbd:false}; } else inp2=gd; } }
     if(H.servicing){ inp2={thr:0,brk:0,steer:0}; H.gear=1; }   /* in the box the car sits in first, not reverse */
+    if(!H.autoPit&&!H.boxReq&&R.state!=='finished') inp2=brakeAssist(H,T,R,steerHelp(H,T,inp2));
     acc+=dt; let n=0; const prevWall=H.wall;
     if(H.pk){ parkStep(H,T,dt); acc=0; }
     else { while(acc>=1/240&&n<8){ stepCar(H,inp2,1/240,T); acc-=1/240; n++; } if(acc>1/60) acc=0; }
@@ -3001,6 +3029,7 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   // audio
   let rival=null; let bd=1e9; for(const A of R.ais){ const d=Math.hypot(A.x-H.x,A.z-H.z); if(d<bd){ bd=d; rival={dist:d,rpm:A.rpm||9000,rel:A.v-H.u,px:(A.x-H.x)*Math.cos(H.psi)+(A.z-H.z)*Math.sin(H.psi)}; } } if(R.state==='lights'||R.state==='grid'){ H.rpm=H.rpm; } audioUpdate(H,R.mode==='race'?rival:null,dt,camMode); try{ HAP.update(H,R,dt); }catch(e){}
   // HUD (throttled)
+  autoRecover(H,T,R,dt);
   stuckT=(R.state==='racing'&&H.u<0.6&&!H.rev&&!H.hold&&(H.surf!=='asphalt'||H.wall))?stuckT+dt:0; if(stuckT>3.5){ stuckT=0; raceMsg('תקוע? החזק בלם בעמידה כדי לנסוע אחורה',3000); }
   hudAcc+=dt; if(hudAcc>0.066){ hudAcc=0; updateHUD(dt); if(camMode===2) updateWheelScreen(H,R); }
   if(H.bestLap&&H.bestLap!==bestSaved){ bestSaved=H.bestLap; setBest(R.T.key,H.bestLap); }
