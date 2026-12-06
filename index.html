@@ -2101,25 +2101,21 @@ function autoPitInput(H,T,R){ const Lt=T.N*T.ds, g=pitGeo(T), hw=T.width/2; cons
   const dmax=0.56/(1+Math.pow(u/33,2)); const st=CLAMP(Math.atan(curv*CAR.L)/dmax,-1,1); const err=u-vt;
   return {thr:err<-0.4?1:CLAMP(-err*0.6+0.4,0,1)*(err<0.3?1:0),brk:err>0.4?CLAMP(err*0.22,0,1):0,steer:st,kbd:false,thrKbd:false}; }
 function cyclePitTyre(){ const o=['soft','medium','hard','inter','wet']; RACE.pitCompound=o[(o.indexOf(RACE.pitCompound)+1)%o.length]; raceMsg('צמיג לפיט: '+COMPOUNDS[RACE.pitCompound].name,1800); }
-/* steering assist (beginner): the keys / tilt ask for a direction across the track rather than a wheel angle.
-   No input = run parallel to the road (following its bends); full input = cut across at a safe angle; near the edge the angle outward shrinks.
-   A yaw-rate loop turns that into the wheel angle, so taps and late releases cannot set up a fishtail. */
-function steerHelp(H,T,inp){ H._sat=0; H._us=0; if(!H.assistSteer||H.inLane||H.pitLim||H.servicing||H.rev||H.u<8) return inp; const hw=T.width/2; if(Math.abs(H.d)>hw+6) return inp;
-  const u=H.u, N=T.N, ix=k=>((Math.floor(k/T.ds)%N)+N)%N, i=ix(H.s+u*0.25), j=ix(H.s+u*0.25+T.ds*3);
-  const W=a=>Math.atan2(Math.sin(a),Math.cos(a)), he=W(H.psi-T.psi[i]), rT=u*W(T.psi[j]-T.psi[i])/(T.ds*3);
-  const md=CLAMP(0.13+4/u,0.13,0.6), si=CLAMP(inp.steer||0,-1,1); let hd=si*md;
-  const ex=Math.abs(H.d)-(hw-1.4); if(ex>0) hd-=Math.sign(H.d)*Math.min(0.5,ex*0.09);
-  const rDes=rT+2.4*W(hd-he), dl=(C_L=>C_L*rDes/u+0.9*C_L*(rDes-(H.r||0))/u)(CAR.L), dmx=0.56/(1+Math.pow(u/33,2));
-  const o=Object.assign({},inp); o.steer=CLAMP(dl/dmx,-1,1); o.kbd=false; H._sat=Math.abs(dl/dmx)>0.97?(H._sat||0)+1:0; H._us=(Math.abs(rDes)>0.12&&(rDes-(H.r||0))*Math.sign(rDes)>0.14)?(H._us||0)+1:0; return o; }
+/* steering assist (beginner): the keys / tilt ask for a turn rate rather than a wheel angle. The driver still steers every corner
+   (no key = the car goes straight), but the rate is held within what the tyres can give and a yaw-rate loop damps the car,
+   so a held key or a late release cannot spin it or set up a fishtail. */
+function steerHelp(H,T,inp,dt){ H._sat=0; if(!H.assistSteer||H.inLane||H.pitLim||H.servicing||H.rev||H.u<8){ H._si=0; return inp; } const hw=T.width/2; if(Math.abs(H.d)>hw+6){ H._si=0; return inp; }
+  const u=H.u, wet=T.wx?T.wx.wet:0, si=CLAMP(inp.steer||0,-1,1); let sv=H._si||0; const d=si-sv, rate=(si!==0&&Math.sign(d)===Math.sign(si))?4.5:9; sv+=CLAMP(d,-rate*(dt||0.016),rate*(dt||0.016)); H._si=sv;
+  const dmx=0.56/(1+Math.pow(u/33,2)), rMax=Math.min(u*dmx/CAR.L,1.55*(1-0.3*wet)*(G+(H.aeroDown||0)/(CAR.mass+(H.fuel||0)))/u); let rDes=sv*rMax;
+  const i=H.hint|0, he=Math.atan2(Math.sin(H.psi-T.psi[i]),Math.cos(H.psi-T.psi[i])); if(Math.abs(he)>0.75&&Math.sign(rDes)===Math.sign(he)) rDes*=Math.max(0,1-(Math.abs(he)-0.75)/0.3); /* never steer the car round past ~45-60 deg to the road */
+  const dl=CAR.L*rDes/u+0.8*CAR.L*(rDes-(H.r||0))/u, o=Object.assign({},inp); o.steer=CLAMP(dl/dmx,-1,1); o.kbd=false; H._sat=Math.abs(dl/dmx)>0.97?(H._sat||0)+1:0; return o; }
 /* braking assist (beginner): looks down the road and brakes for the next corner if the car is coming in too fast */
 function brakeAssist(H,T,R,inp){ if(!H.assistBrake||H.inLane||H.pitLim||H.servicing||H.u<14||H.rev) return inp; const hw=T.width/2; if(Math.abs(H.d)>hw+1.5) return inp;
-  const wet=T.wx?T.wx.wet:0; const wd=Math.round((H.wingDmg||0)*10)/10; if(!R._ba||Math.abs(R._ba.wet-wet)>0.08||R._ba.wd!==wd) R._ba={wet:wet,wd:wd,P:buildProfile(T,1.42*(1-0.33*wet)*(1-0.25*wd),1)}; const P=R._ba.P, N=T.N, aB=21*(1-0.3*wet), u=H.u;
+  const wet=T.wx?T.wx.wet:0; const wd=Math.round((H.wingDmg||0)*10)/10; if(!R._ba||Math.abs(R._ba.wet-wet)>0.08||R._ba.wd!==wd) R._ba={wet:wet,wd:wd,P:buildProfile(T,1.6*(1-0.33*wet)*(1-0.25*wd),1)}; const P=R._ba.P, N=T.N, aB=21*(1-0.3*wet), u=H.u;
   let vmin=1e9; const reach=u*u/(2*aB)+u*0.35+8; for(let k=0;k<=reach;k+=T.ds*2){ const i=((Math.floor((H.s+k)/T.ds)%N)+N)%N, va=Math.sqrt(P[i]*P[i]+2*aB*Math.max(0,k-u*0.25)); if(va<vmin) vmin=va; }
-  H.baOn=false; if(H._sat>2){ const o=Object.assign({},inp); o.thr=0; o.thrKbd=false; o.brk=Math.max(o.brk||0,0.3); H.baOn=true; return o; } /* at full lock and still running wide: lift and scrub speed */
-  if(H._us>3&&(inp.thr||0)>0.25){ const o=Object.assign({},inp); o.thr=0.25; o.thrKbd=false; return o; } /* the car is not turning as much as asked: do not add power */
-  if(u<=vmin*0.97) return inp; const o=Object.assign({},inp);
-  if(u>vmin*1.01){ o.brk=Math.max(o.brk||0,CLAMP((u-vmin)/5,0.35,1)); o.thr=0; o.thrKbd=false; H.baOn=true; } else o.thr=Math.min(o.thr||0,0.35);
-  return o; }
+  H.baOn=false; if(H._sat>4&&(inp.thr||0)>0.3){ const o=Object.assign({},inp); o.thr=0.3; o.thrKbd=false; return o; } /* at full lock: no full power */
+  if(u<=vmin*1.06) return inp; /* only steps in when clearly too fast, and brakes part of the way: the driver still does the braking */
+  const o=Object.assign({},inp); o.brk=Math.max(o.brk||0,CLAMP((u-vmin*1.06)/8,0.2,0.75)); o.thr=0; o.thrKbd=false; H.baOn=true; return o; }
 /* beginner: a car stopped off the road, beached or facing the wrong way is put back on track by itself after a moment */
 let recovT=0;
 function autoRecover(H,T,R,dt){ if(H.assistSteer){ if(H.wingDmg>0.45) H.wingDmg=0.45; if(H.floorDmg>0.45) H.floorDmg=0.45; } /* beginner: the car always stays drivable */
@@ -2878,7 +2874,7 @@ function guideSlides(){ const c=CFG.tilt?'tilt':(CFG.touch?'touch':'kbd'); const
     tilt:R('📱','מחזיקים את הנייד לרוחב ו<b>מסובבים אותו כמו הגה</b>. נקודת האפס היא <b>נייד זקוף וישר</b> (מסך מולכם, מאונך לרצפה). אפשר לשנות בהגדרות ל"איך שמחזיקים בזינוק", ובמהלך הנסיעה לכייל מחדש בכפתור CAL.')+R('⬆️','<b>הטיה קדימה</b> (מסך כלפי מטה) — גז. <b>הטיה אחורה</b> — בלם. אפשר גם ללחוץ על GAS/BRK.')+R('🔄','הכיוון הפוך? בתפריט ⚙️ הגדרות: "הפוך כיוון היגוי" / "הפוך גז/בלם". לבדיקת החיישן: "📱 בדוק חיישן".')};
   return [
    ['ברוכים הבאים ל-F1 SIM','<p>שלושה צעדים ואתם על המסלול:</p>'+R('🗺️','<b>בוחרים מסלול</b> במסך הראשון — מונזה, ספא, מונקו, סוזוקה ועוד.')+R('🏁','<b>עוברים מסך אחרי מסך</b>: מצב משחק, קבוצה, צמיגים ופרטי המרוץ — בכל מסך בוחרים בלחיצה.')+R('🌇','ב<b>פרטי המרוץ</b> בוחרים גם מזג אוויר (יבש, גשם או אמיתי) ו<b>שעה ביום</b> — יום, שקיעה או לילה תחת פנסי הצפה.')+R('▶️','במסך הסיכום לוחצים <b>התחל</b>. הכל נשמר — בפעם הבאה התפריט נפתח ישר בסיכום.')+R('⚙️','שליטה (מקלדת, מגע, הטיה) ועזרים — בכפתור <b>הגדרות</b> למעלה.')+'<video class="gvid" src="assets/tutorial.mp4" controls playsinline preload="none" poster="assets/tutorial.jpg" onerror="this.remove()"></video>'],
-   ['שליטה במכונית','<p style="margin:0 0 4px;color:#9aa3b2">לפי ההגדרה שלכם ('+({kbd:'מקלדת / בקר',touch:'כפתורי מגע',tilt:'הטיית הנייד'})[c]+'). משנים בלשונית 🎮 שליטה.</p>'+ctrl[c]+R('🟢','<b>רמת עזרים "מתחיל"</b> (ברירת המחדל): <b>בלימה אוטומטית</b> לפני פניות אם נכנסים מהר מדי, היגוי יציב, ABS ובקרת אחיזה, נזק מופחת בלי פרישה, ו<b>חזרה אוטומטית למסלול</b> אם נתקעים או מסתובבים. קו העזר מראה איפה לבלום (אדום) ולהאיץ (ירוק). מרגישים בטוחים? עברו ל"מתקדם".')],
+   ['שליטה במכונית','<p style="margin:0 0 4px;color:#9aa3b2">לפי ההגדרה שלכם ('+({kbd:'מקלדת / בקר',touch:'כפתורי מגע',tilt:'הטיית הנייד'})[c]+'). משנים בלשונית 🎮 שליטה.</p>'+ctrl[c]+R('🟢','<b>רמת עזרים "מתחיל"</b> (ברירת המחדל): <b>עזרת בלימה</b> כשנכנסים לפנייה מהר מדי, <b>היגוי יציב</b> (אתם מסובבים, העזר רק מונע סחרור), ABS ובקרת אחיזה, נזק מופחת בלי פרישה, ו<b>חזרה אוטומטית למסלול</b> אם נתקעים או מסתובבים. קו העזר מראה איפה לבלום (אדום) ולהאיץ (ירוק). מרגישים בטוחים? עברו ל"מתקדם".')],
    ['מה רואים על המסך','<div>'+R('🔢','<b>במרכז למטה:</b> הילוך, מהירות, סל"ד, סוללת ERS ו-DRS.')+R('🏆','<b>משמאל למעלה:</b> טבלת המקומות והפערים.')+R('⏱️','<b>מימין למעלה:</b> זמן ההקפה, ההקפה האחרונה והטובה, ו-Δ מול השיא שלכם (ירוק = מהר יותר).')+R('🛞','<b>משמאל למטה:</b> ארבעת הצמיגים — כחול קר, ירוק בחלון האחיזה, אדום חם מדי. הפס מראה כמה נשאר מהצמיג.')+R('🗺️','<b>מפה קטנה</b> — איפה אתם ואיפה היריבים.')+'</div>'],
    ['DRS ו-ERS — מהירות נוספת','<div>'+R('🟩','<b>DRS</b> פותח את הכנף האחורית בישורות. באזור המסומן, אם אתם עד שנייה אחרי המכונית שלפניכם, לחצו '+K('Space')+' / DRS. נסגר אוטומטית בבלימה.')+R('🔋','<b>ERS</b> — סוללה חשמלית. '+K('B')+' בוסט מלא לעקיפה, '+K('V')+' מחליף מצב (חסכוני / מאוזן / התקפי). נטענת בבלימה.')+'</div>'],
    ['צמיגים ופיטסטופ','<div>'+R('🔴','<b>רך</b> מהיר ונשחק מהר · <b>בינוני</b> · <b>קשה</b> איטי ועמיד · <b>אינטר / גשם</b> למסלול רטוב.')+R('🅿️','צריכים צמיגים? לחצו '+K('P')+' / <b>BOX</b> — המכונית נכנסת לבד לפיט, הצוות מחליף צמיגים (וכנף אם נפגעה) ואתם יוצאים. השליטה חוזרת אחרי היציאה.')+R('🔁',K('T')+' בוחר איזה צמיג יולבש. בשורת הפיט רואים כמה זמן מפסידים ובאיזה מקום תחזרו.')+'</div>'],
@@ -2993,7 +2989,7 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
       else if(H.pk){ inp2={thr:0,brk:0,steer:0,kbd:false}; }
       else { const gd=garageDrive(H,T); if(gd.park){ startPark(H,T); inp2={thr:0,brk:0,steer:0,kbd:false}; } else inp2=gd; } }
     if(H.servicing){ inp2={thr:0,brk:0,steer:0}; H.gear=1; }   /* in the box the car sits in first, not reverse */
-    if(!H.autoPit&&!H.boxReq&&R.state!=='finished') inp2=brakeAssist(H,T,R,steerHelp(H,T,inp2));
+    if(!H.autoPit&&!H.boxReq&&R.state!=='finished') inp2=brakeAssist(H,T,R,steerHelp(H,T,inp2,dt));
     acc+=dt; let n=0; const prevWall=H.wall;
     if(H.pk){ parkStep(H,T,dt); acc=0; }
     else { while(acc>=1/240&&n<8){ stepCar(H,inp2,1/240,T); acc-=1/240; n++; } if(acc>1/60) acc=0; }
