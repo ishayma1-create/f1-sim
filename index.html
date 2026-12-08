@@ -2411,9 +2411,9 @@ function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const
     camera.position.set(ex,ey+kb+EYE.y+hd.y+bp*EYE.f,ez); camera.rotation.set(EYE.pitch+bp+hd.pitch+Math.atan(H.slopeV||0)*0.9,-H.psi+hd.yaw,br+hd.roll-(H.bank||0),'YXZ'); fov=cockpitFov();
     // the wheel is bolted to the car, not to the head: undo the head motion on the camera-attached cockpit
     if(cockpit){ cockpit.position.set(-hd.x,-hd.y,hd.z); cockpit.rotation.set(-hd.pitch,-hd.yaw,-hd.roll,'ZXY'); } }
-  else if(camMode===4){ /* high cockpit: just behind the driver's helmet, ~18 cm above it (airbox hidden), no halo, the nose and the track ahead */
+  else if(camMode===4){ /* high cockpit: just behind the driver's helmet, ~11 cm above it (airbox hidden), no halo, the nose and the track ahead */
     const bp=CLAMP(H.ax,-30,30)*0.0012, br=CLAMP(H.ay,-45,45)*0.0008, kb=H.surf==='kerb'?Math.sin(R.t*70)*0.01:0;
-    camera.position.set(H.x+fx*0.12+sh()*0.15,ey+1.1+kb,H.z+fz*0.12+sh()*0.15); camera.rotation.set(-0.11+bp+Math.atan(H.slopeV||0)*0.9,-H.psi,br-(H.bank||0),'YXZ'); fov=68+Math.min(10,sp*0.09); }
+    camera.position.set(H.x+fx*0.12+sh()*0.15,ey+1.03+kb,H.z+fz*0.12+sh()*0.15); camera.rotation.set(-0.11+bp+Math.atan(H.slopeV||0)*0.9,-H.psi,br-(H.bank||0),'YXZ'); fov=68+Math.min(10,sp*0.09); }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
   if(Math.abs(camera.fov-fov)>0.3){ camera.fov+=(fov-camera.fov)*(camMode===2?1:Math.min(1,dt*4)); camera.updateProjectionMatrix(); }
   if(cockpit&&camMode===2){ const spn=cockpit.userData.spin; spn.rotation.z=-H.steer/0.34*1.5; updateArms(cockpit); }
