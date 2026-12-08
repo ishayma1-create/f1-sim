@@ -364,7 +364,9 @@ function trackBanking(T,pts){ const N=T.N, B=new Float32Array(N); pts=pts.slice(
   const S=new Float32Array(N); for(let i=0;i<N;i++){ let a=0; for(let q=-7;q<=7;q++) a+=B[(i+q+N)%N]; S[i]=a/15; } T.bank=S; }
 function bankAt(T,s){ if(!T.bank) return 0; const N=T.N; let f=s/T.ds; f=((f%N)+N)%N; const i=Math.floor(f), u=f-i; return LERP(T.bank[i],T.bank[(i+1)%N],u); }
 // ---------- weather: live from Open-Meteo at the circuit, or a fixed dry / rain session ----------
-function wetGrip(T,sw,c){ const w=T.wx?T.wx.wet:0; if(!w) return 1; return compoundWet(c||'soft',w*(sw&&sw.name==='grass'?0.6:1)); }
+/* the racing line clears first: up to ~40% less water on the line in light/medium wet (heavy rain soaks it all) */
+function wetAt(T,s,d){ const w=T.wx?T.wx.wet:0; if(!w||s===undefined||!T.rlD) return w; const N=T.N, i=((Math.floor(s/T.ds)%N)+N)%N, off=(d-T.rlD[i])/1.7, clr=0.4*CLAMP((0.9-w)/0.5,0,1); return w*(1-clr*Math.exp(-off*off)); }
+function wetGrip(T,sw,c,s,d){ const w=wetAt(T,s,d); if(!w) return 1; return compoundWet(c||'soft',w*(sw&&sw.name==='grass'?0.6:1)); }
 function wxFromOpenMeteo(c){ const p=Math.max(c.precipitation||0,(c.rain||0)+(c.showers||0)), cloud=CLAMP((c.cloud_cover||0)/100,0,1), air=c.temperature_2m;
   const wet=p<0.1?0:CLAMP(0.25+p/2.5,0,1); return {air:air, track:wet?air+1:air+4+14*(1-cloud), wet:wet, rainMm:p, cloud:cloud, windSpd:c.wind_speed_10m||0, windDir:c.wind_direction_10m||0, windTo:((c.wind_direction_10m||0)+180)*D2R, src:'live'}; }
 function weatherInit(R,cfg){ const T=R.T; const preset=cfg.weather||'real';
@@ -377,7 +379,11 @@ function weatherInit(R,cfg){ const T=R.T; const preset=cfg.weather||'real';
       raceMsg('מזג אוויר אמיתי ב-'+T.name+': '+Math.round(w.air)+'°'+(w.wet?' · גשם '+w.rainMm.toFixed(1)+' מ״מ/שעה':(w.cloud>0.7?' · מעונן':' · יבש'))+' · רוח '+Math.round(w.windSpd*3.6)+' קמ״ש',4500); })
     .catch(e=>{ try{ console.warn('weather fetch failed:',e&&e.message||e); }catch(_){} if(RACE.T===T) raceMsg('לא התקבל מזג אוויר אמיתי — נוהגים ביבש',2500); }); }
 // AI pace follows the grip; sky, fog and rain follow the weather
-function aiGrip(c,w){ const cp=COMPOUNDS[c]; return compoundWet(c,w)*(cp&&cp.rain?cp.mu/COMPOUNDS.soft.mu:1); }
+function aiGrip(c,w){ const cp=COMPOUNDS[c]; return compoundWet(c,w)*(cp?cp.mu/COMPOUNDS.soft.mu:1); }   /* AI pace follows the compound too (dry: hard ~1.5% a lap slower than soft) */
+/* laps a dry compound lasts to ~70% wear here (AI wear model; the player's tyres wear at about the same rate) */
+function tyreLife(T,c){ if(T._kAvg===undefined){ let a=0; for(let i=0;i<T.N;i++) a+=Math.abs(T.k[i]); T._kAvg=a/T.N; } const cp=COMPOUNDS[c], lapT=T.L/56; return 0.7/Math.max(1e-6,0.0004*cp.wear*(T.wearScale||1)*lapT*(1+T._kAvg*40)); }
+/* softest dry compound that reaches the flag (with a lap in hand); else the hardest */
+function pickCompound(T,left,not){ for(const c of ['soft','medium','hard']){ if(c!==not&&tyreLife(T,c)>=left+1) return c; } return not==='hard'?'medium':'hard'; }
 function applyWeather(R){ const T=R.T, w=T.wx||{wet:0,cloud:0.25}; const rc=rainCompoundFor(w.wet);
   for(const A of R.ais||[]){ if(R.state!=='racing'||A.lapsDone===0){ if(rc) A.compound=rc; else if(COMPOUNDS[A.compound].rain) A.compound=A.id<8?'soft':'medium'; }
     A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,w.wet),A.pw); }
@@ -437,7 +443,7 @@ const CAR={ mass:798, L:3.6, wf:0.455, h:0.28, Iz:1150, rw:0.36, CLA:3.7, CdA:1.
 CAR.b=CAR.L*CAR.wf; CAR.a=CAR.L-CAR.b;       // CG -> rear axle (b), CG -> front axle (a)
 const GEAR_TOP=96, GEAR_FIRST=22;            // speed (m/s) at limiter in 8th / 1st gear
 const RATIO=(function(){ const e=CAR.rpmMax*2*Math.PI/60, r1=e/(GEAR_FIRST/CAR.rw), r8=e/(GEAR_TOP/CAR.rw), a=[]; for(let i=0;i<8;i++) a.push(r1*Math.pow(r8/r1,i/7)); return a; })();
-const COMPOUNDS={ soft:{name:'Soft',mu:2.18,wear:1.0,topt:98,heat:1.05,warm:1,col:'#e8002d'}, medium:{name:'Medium',mu:2.08,wear:0.62,topt:101,heat:1.0,warm:1.6,col:'#ffd400'}, hard:{name:'Hard',mu:1.98,wear:0.40,topt:104,heat:0.95,warm:2.4,col:'#f2f2f2'},
+const COMPOUNDS={ soft:{name:'Soft',mu:2.18,wear:1.0,topt:98,heat:1.05,warm:1,col:'#e8002d'}, medium:{name:'Medium',mu:2.145,wear:0.62,topt:101,heat:1.0,warm:1.6,col:'#ffd400'}, hard:{name:'Hard',mu:2.11,wear:0.40,topt:104,heat:0.95,warm:2.4,col:'#f2f2f2'},
   inter:{name:'Inter',mu:1.95,wear:1.25,topt:72,col:'#43b02a',rain:true}, wet:{name:'Wet',mu:1.80,wear:1.5,topt:60,col:'#0072c6',rain:true} };
 // grip on a wet track by compound (w = wetness 0..1): slicks aquaplane early, inters fade in heavy rain, full wets barely care
 function compoundWet(c,w){ if(!w) return 1; const cp=COMPOUNDS[c]; if(!cp||!cp.rain) return 1-0.42*w; if(c==='inter') return 1-0.06*w-0.5*Math.max(0,w-0.55); return 1-0.04*w; }
@@ -521,7 +527,7 @@ function stepCar(car,inp,dt,T){
   rpm=wheelW*RATIO[car.gear-1]*60/(2*Math.PI); car.rpm=Math.max(C.rpmIdle,Math.min(C.rpmMax+200,rpm)); const rpmEff=Math.max(car.rpm,5200);
   // ----- aero (DRS reduces rear-wing drag/downforce) -----
   const vAir=(T.wx&&T.wx.windSpd)?Math.max(0,vms-T.wx.windSpd*Math.cos(T.wx.windTo-car.psi)):vms; const q=0.5*C.rho*vAir*vAir; /* head wind adds drag and downforce, tail wind takes them away */ const drs=car.drsOpen?1:0; const dmgW=car.wingDmg;
-  const CLA=C.CLA*(1-0.55*0.3*drs)*(1-0.30*dmgW)*(1-0.10*car.floorDmg), CdA=C.CdA*(1-0.27*drs)*car.dragMul*(1+0.07*dmgW+0.03*car.floorDmg+0.05*((car.punct&&(car.punct[0]+car.punct[1]+car.punct[2]+car.punct[3]))||0)); /* broken bodywork and a flailing tyre add drag */
+  const CLA=C.CLA*(car.dfMul||1)*(1-0.55*0.3*drs)*(1-0.30*dmgW)*(1-0.10*car.floorDmg), CdA=C.CdA*(1-0.27*drs)*car.dragMul*(1+0.07*dmgW+0.03*car.floorDmg+0.05*((car.punct&&(car.punct[0]+car.punct[1]+car.punct[2]+car.punct[3]))||0)); /* broken bodywork and a flailing tyre add drag */
   const down=q*CLA, drag=q*CdA; car.aeroDown=down;
   const aeroF=C.aeroFront*(1-0.4*drs*0.2)*(1-0.55*dmgW*C.aeroFront/C.aeroFront*0.6);
   // ----- axle loads incl. longitudinal transfer -----
@@ -536,7 +542,7 @@ function stepCar(car,inp,dt,T){
   const loadSens=(F)=>Math.pow(F/2600,-0.08);
   const relPsi=car.psi-(T.psi?T.psi[nr.i]:0), cRel=Math.cos(relPsi), sRel=Math.sin(relPsi);
   const Fm=[0,0,0,0];
-  for(let i=0;i<4;i++){ const sw=(i===0&&false)?sf:surfaceAt2(T,nr.s,nr.d+WX[i]*sRel+WY[i]*cRel); Fm[i]=tyreGrip(car,i,i)*sw.mu*(car.grip||1)*wetGrip(T,sw,car.compound)*loadSens(Fzw[i])*Fzw[i]*(i>=2?1.04:1)*(car.punct&&car.punct[i]?0.32:1); }
+  for(let i=0;i<4;i++){ const sw=(i===0&&false)?sf:surfaceAt2(T,nr.s,nr.d+WX[i]*sRel+WY[i]*cRel); Fm[i]=tyreGrip(car,i,i)*sw.mu*(car.grip||1)*wetGrip(T,sw,car.compound,nr.s,nr.d+WX[i]*sRel+WY[i]*cRel)*loadSens(Fzw[i])*Fzw[i]*(i>=2?1.04:1)*(car.punct&&car.punct[i]?0.32:1); }
   const FmaxF=Fm[0]+Fm[1], FmaxR=Fm[2]+Fm[3];
   // ----- brakes (rear/front bias, optional ABS) -----
   let demand=car.brk*C.brakeMax, FbF=demand*car.brakeBias, FbR=demand*(1-car.brakeBias);
@@ -691,9 +697,12 @@ function raceSetup(cfg){
   for(let k=0;k<nAI;k++){
     const slot=aiSlots[gord?Math.max(0,gord.indexOf(k)):k], teamI=Math.floor(k/2)%TEAMS.length, skill=1-k*0.0035+(R.rnd()-0.5)*0.014;
     const pw=0.98+0.02*skill; const A={ isH:false,id:k+1,name:DRIVERS[k%DRIVERS.length],code:DRIVERS[k%DRIVERS.length],team:teamI,slot:slot, mu:muBase*skill, pw:pw,
-      s:0,d:0,v:0,prog:0,lapsDone:0,finished:false,compound:(k<8?'soft':(k<15?'medium':'hard')),tyreW:0,tyreAge:0,pits:0,pitState:0,pitLap:R.totalLaps>=10?Math.floor(R.totalLaps*(0.35+R.rnd()*0.25)):-1,
+      s:0,d:0,v:0,prog:0,lapsDone:0,finished:false,compound:(k<8?'soft':(k<15?'medium':'hard')),tyreW:0,tyreAge:0,pits:0,pitState:0,pitLap:-1,
       react:0.25+R.rnd()*0.35,ovSide:0,ovT:0,lineK:0.55+R.rnd()*0.35,stopT:0,lapStart:0,bestLap:null,lastLap:null,x:0,z:0,psi:0,steer:0,drsOpen:false,drsArmed:false,rpm:6000,gear:1,brk:0,drsT:0 };
-    A.prof=buildProfile(aiTrack(T),A.mu,A.pw); R.ais.push(A); R.cars.push(A);
+    A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,T.wx?T.wx.wet:0),A.pw); A.startCmp=A.compound;
+    /* one-stop plan (dry races of 10+ laps must use two compounds): stop around when the start tyre is spent, not before ~30% distance; the wear trigger below can bring it forward */
+    if(R.totalLaps>=10){ const life=tyreLife(T,A.compound)*(0.8+0.15*R.rnd()); A.pitLap=Math.max(Math.floor(R.totalLaps*0.3),Math.min(Math.floor(R.totalLaps*(0.45+R.rnd()*0.2)),Math.floor(life),R.totalLaps-3)); A.pitW=0.68+0.08*R.rnd(); }
+    R.ais.push(A); R.cars.push(A);
   }
   if(!R.profMemo) R.profMemo={};
   // grid placement
@@ -746,7 +755,7 @@ function updateAI(A,dt,order){
   let dTarget; const lineK=A.lineK; const kL=kAt(T,A.s+55+A.v*0.5); dTarget=CLAMP(kL*380,-1,1)*(hw-2.3)*lineK;
   if(T.rlD){ const ia=Math.floor((((A.s+8+A.v*0.25)%Lt)+Lt)%Lt/T.ds)%T.N; dTarget=T.rlD[ia]*(0.8+0.2*lineK); } // real race line
   const sLap=((A.s%Lt)+Lt)%Lt;
-  const wantPit=A.pitLap>=0&&A.pits===0&&A.lapsDone>=A.pitLap&&R.mode==='race'&&!A.finished;
+  const wantPit=A.pitLap>=0&&A.pits===0&&(A.lapsDone>=A.pitLap||(A.tyreW>(A.pitW||0.72)&&A.lapsDone>=2&&R.totalLaps-A.lapsDone>=2))&&R.mode==='race'&&!A.finished;
   const needRepair=R.mode==='race'&&!A.finished&&(aPunct||(A.wingDmg||0)>0.35);
   if(A.pitState===0&&(wantPit||needRepair)&&((sLap>T.pitSpec.in*Lt-400)&&(sLap<T.pitSpec.in*Lt))) A.pitState=1;
   const boxS=pitBoxS(T,A.team);
@@ -757,7 +766,7 @@ function updateAI(A,dt,order){
     if((A.pitState===2||A.pitState===3)&&!inZ){ A.pitState=0; }   // safety net: never carry pit mode out of the pit zone
     if(A.pitState===1){ dTarget=inZ?pD:T.width/2-1.6; if(inZ){ A.pitState=2; } }
     if(A.pitState===2){ dTarget=pD; vt=Math.min(vt,px>=0&&px<pg.limIn?Math.sqrt(AI_PIT_SPEED*AI_PIT_SPEED+2*18*(pg.limIn-px)):AI_PIT_SPEED); const ds=((boxS-sLap+Lt)%Lt), past=Lt-ds; if(ds<Lt*0.5){ vt=Math.min(vt,Math.max(3,Math.sqrt(2*8*ds)+0.5)); if(ds<1.2&&A.v<4){ A.pitState=3; A.stop=pitStopPlan(R,(A.wingDmg||0)>0.05); A.stopT=A.stop.tot; } } else if(past<40){ vt=0; if(A.v<1){ A.pitState=3; A.stop=pitStopPlan(R,false); A.stop.tot+=3; A.stopT=A.stop.tot; } } } /* overshot the box: stop, the crew pushes it back (+3 s) */
-    if(A.pitState===3){ dTarget=pD; vt=0; A.stopT-=dt; if(A.stop) A.stop.el+=dt; if(A.stopT<=0){ A.stop=null; const rcw=rainCompoundFor(T.wx?T.wx.wet:0); A.compound=rcw||(COMPOUNDS[A.compound].rain?'medium':(A.compound==='soft'?'hard':'medium')); A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,T.wx?T.wx.wet:0),A.pw); A.tyreW=0; A.tyreAge=0; A.pits++; A.pitState=4; A.wingDmg=0; A.punct=[0,0,0,0]; } }
+    if(A.pitState===3){ dTarget=pD; vt=0; A.stopT-=dt; if(A.stop) A.stop.el+=dt; if(A.stopT<=0){ A.stop=null; const rcw=rainCompoundFor(T.wx?T.wx.wet:0); A.compound=rcw||(COMPOUNDS[A.compound].rain?'medium':pickCompound(T,Math.max(1,R.totalLaps-A.lapsDone),A.pits===0?A.startCmp:null)); A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,T.wx?T.wx.wet:0),A.pw); A.tyreW=0; A.tyreAge=0; A.pits++; A.pitState=4; A.wingDmg=0; A.punct=[0,0,0,0]; } }
     if(A.pitState===4){ dTarget=pD; if(inPitLimit(T,sLap)) vt=Math.min(vt,AI_PIT_SPEED); if(!inZ){ A.pitState=0; } else if(((sLap-boxS+Lt)%Lt)>pitLen(T)*0.5) vt=Math.min(vt,AI_PIT_SPEED); if(A.pitState===4&&((sLap-boxS+Lt)%Lt)>120&&((sLap-boxS+Lt)%Lt)<pitLen(T)) vt=Math.min(vt,vt*2); }
   }
   // traffic
@@ -769,6 +778,7 @@ function updateAI(A,dt,order){
         A.ovSide=side; A.ovD=CLAMP(ad+side*3.0,-hw+1.1,hw-1.2); A.ovT=2.2; }
       // in the AI's path now, or in the line it is steering into: brake so it can stop ~6 m behind at a comfortable 18 m/s^2
       const tgtD=(A.ovT>0&&A.ovD!==undefined)?A.ovD:dTarget, latP=Math.min(lat,Math.abs((ahead.d||0)-tgtD)); /* overtaking: judge the line it is pulling out to */ if(latP<2.6&&gap<60){ limit=Math.min(lat<2.5&&gap<16?va+Math.max(0,gap-6)*0.9:1e9, Math.sqrt(va*va+2*18*Math.max(0,gap-6))); } } }
+  if(ahead&&A.pitState===0){ const g2=ahead.prog-A.prog-4.8, l2=Math.abs((ahead.d||0)-A.d); if(g2>0&&g2<25&&l2<2.6&&Math.abs(kAt(T,A.s))>0.004) vt*=1-0.035*(1-g2/25); }   /* dirty air: slower through corners close behind */
   if(A.ovT>0){ A.ovT-=dt; dTarget=A.ovD!==undefined?A.ovD:A.ovSide*(hw-2.0); }
   if(A.drsOpen&&inDrsZone(T,A.s)) vt=Math.min(96,vt+4.5);
   vt=Math.min(vt,limit); vt=rcAi(R,A,vt,idx); dTarget=rcAvoid(R,A,dTarget);
@@ -890,7 +900,7 @@ function rcRestart(R){ if(!R.rc.red) return; const T=R.T,Lt=R.Lt,H=R.H; const el
   const order=rankOrder().filter(c=>!c.dnf&&!c.out), wet=T.wx?T.wx.wet:0, left=R.totalLaps-(order[0]?order[0].lapsDone:0);
   order.forEach((c,slot)=>{ const s=((Lt-14-slot*8.2)%Lt+Lt)%Lt, d=(slot%2?1:-1)*3.0, p=trackPos(T,s,d);
     c.crossedStart=false; c.prog=c.lapsDone*Lt+s-Lt; c.s=s; c.d=d; c.x=p.x; c.z=p.z; c.psi=p.psi; c.wingDmg=0; c.floorDmg=0; c.punct=[0,0,0,0]; c.chassis=0; c.drsArmed=false; c.drsOpen=false;
-    if(c.isH){ c.u=0; c.v=0; c.r=0; c.gear=1; c.steer=0; c.compound=R.pitCompound; c.tyreW=[0,0,0,0]; c.tyreT=c.tyreT.map(()=>Math.min(COMPOUNDS[R.pitCompound].topt-10,75)); /* off the blankets (~75°C) */ c.boxReq=false; c.autoPit=null; c.servicing=false; c.hold=false; c.stop=null; c.inLane=false; c.timing=false; c.hint=undefined; const nr=trackNearest(T,c.x,c.z); c.hint=nr.i; c.s=nr.s; c.sPrev=c.s; }
+    if(c.isH){ c.u=0; c.v=0; c.r=0; c.gear=1; c.steer=0; c.compound=R.pitCompound; c.tyreW=[0,0,0,0]; c.tyreT=c.tyreT.map(()=>COMPOUNDS[R.pitCompound].topt-10); c.boxReq=false; c.autoPit=null; c.servicing=false; c.hold=false; c.stop=null; c.inLane=false; c.timing=false; c.hint=undefined; const nr=trackNearest(T,c.x,c.z); c.hint=nr.i; c.s=nr.s; c.sPrev=c.s; }
     else { c.v=0; c.pitState=0; c.stop=null; c.ovT=0; c.inc=null; c.tyreW=0; c.tyreAge=0; c.compound=rainCompoundFor(wet)||(left<=R.totalLaps*0.4?'soft':'medium'); c.prof=buildProfile(aiTrack(T),c.mu*aiGrip(c.compound,wet),c.pw); } });
   R.ais.forEach(A=>{ if(A.dnf) A.out=true; });
   R.rc.red=null; R.rc.sc=null; R.rc.yz=[]; R.rc.restarts++; R.state='grid'; R.gridT=3.5; R.lights=0; R.lightT=0; R.early=false; R.holdT=0;
@@ -968,8 +978,9 @@ function raceFrame(dt,inp){
   for(const A of R.ais){ updateAI(A,dt,order); }
   rcUpdate(R,dt); rcPractice(R);
   // human slipstream / DRS
-  const ah=carsAhead(H,order); H.dragMul=1;
-  if(ah&&R.state==='racing'){ const gap=ah.prog-H.prog-4.8, lat=Math.abs((ah.d||0)-H.d); if(gap>0&&gap<35&&lat<2.4) H.dragMul=0.86; }
+  const ah=carsAhead(H,order); H.dragMul=1; H.dfMul=1;
+  /* tow: up to -16% drag right behind, fading out by ~45 m; dirty air: up to -20% downforce within ~25 m (wake is ~2.5 m wide) */
+  if(ah&&R.state==='racing'){ const gap=ah.prog-H.prog-4.8, lat=Math.abs((ah.d||0)-H.d), inW=CLAMP(1-(lat-1.2)/1.6,0,1); if(gap>0&&gap<45) H.dragMul=1-0.16*(1-gap/45)*inW; if(gap>0&&gap<25) H.dfMul=1-0.2*Math.pow(1-gap/25,0.7)*inW; }
   const sl=((H.sPrev%Lt)+Lt)%Lt;
   if(R.mode==='race'){ if(ah&&drsDetectAt(T,((H.sPrev-H.u*dt)%Lt+Lt)%Lt,sl)){ H.drsArmed=timeGap(H,ah)<1.0&&H.lapsDone>=1; } }
   else if(drsDetectAt(T,((H.sPrev-H.u*dt)%Lt+Lt)%Lt,sl)) H.drsArmed=H.lapsDone>=1;
@@ -987,7 +998,7 @@ function raceFrame(dt,inp){
   if(inLane){ if(!H.inLane){ H.inLane=true; H.pitWarn=false; H.limMsg=false; } if(!H.limMsg&&inPitLimit(T,H.s)){ H.limMsg=true; raceMsg('PIT LANE — limiter 80 km/h',2500); } if(inPitLimit(T,H.s)&&H.u>22.8&&!H.pitWarn&&R.mode==='race'){ H.pitWarn=true; H.penTime+=5; raceMsg('PIT SPEEDING +5s',3500,'bad'); }
     H.pitLim=inPitLimit(T,H.s)?22.2:0; // limiter between the speed-limit lines; box service
     const dBox=((H.s-R.H.pitTeamS+Lt+Lt/2)%Lt)-Lt/2; const inBox=Math.abs(dBox)<4.5&&H.u<2.2&&H.d>T.width/2+3&&H.d<T.width/2+15.4; if(!inBox&&Math.abs(dBox)>7) H.served=false; if(Math.abs(dBox)<22&&!H.boxHint&&!inBox&&!H.finished&&H.pits<1+(R.mode==='race'?9:99)){ H.boxHint=true; raceMsg('עצור על הסימון בצבע הקבוצה — שירות פיט',2600); } if(Math.abs(dBox)>60) H.boxHint=false; if(inBox&&!H.servicing&&!H.served&&!H.finished){ H.servicing=true; H.stop=pitStopPlan(R,H.wingDmg>0.05); H.service=H.stop.tot; H.stopT=0; raceMsg('PIT STOP — '+COMPOUNDS[R.pitCompound].name,2500); }
-    if(H.servicing){ H.service-=dt; if(H.stop){ H.stop.el+=dt; if(H.stop.slow>=0&&!H.stop.said&&H.stop.el>1.6){ H.stop.said=true; raceMsg('בעיה בגלגל '+['קדמי שמאלי','קדמי ימני','אחורי שמאלי','אחורי ימני'][H.stop.slow]+'!',2200,'bad'); } } H.hold=true; H.u=0; H.v=0; H.r=0; if(H.service<=0){ H.lastStop=H.stop?H.stop.tot:0; H.stop=null; H.servicing=false; H.hold=false; H.compound=R.pitCompound; H.tyreW=[0,0,0,0]; H.tyreT=H.tyreT.map(()=>COMPOUNDS[R.pitCompound].topt-14); H.wingDmg=0; H.floorDmg=0; H.punct=[0,0,0,0]; H.pits++; H.served=true; raceMsg('GO GO GO · עצירה '+H.lastStop.toFixed(2)+' שנ׳',2200,'good'); } }
+    if(H.servicing){ H.service-=dt; if(H.stop){ H.stop.el+=dt; if(H.stop.slow>=0&&!H.stop.said&&H.stop.el>1.6){ H.stop.said=true; raceMsg('בעיה בגלגל '+['קדמי שמאלי','קדמי ימני','אחורי שמאלי','אחורי ימני'][H.stop.slow]+'!',2200,'bad'); } } H.hold=true; H.u=0; H.v=0; H.r=0; if(H.service<=0){ H.lastStop=H.stop?H.stop.tot:0; H.stop=null; H.servicing=false; H.hold=false; H.compound=R.pitCompound; H.tyreW=[0,0,0,0]; H.tyreT=H.tyreT.map(()=>Math.min(COMPOUNDS[R.pitCompound].topt-14,75)); H.outLap=true; /* off the blankets (~75°C) */ H.wingDmg=0; H.floorDmg=0; H.punct=[0,0,0,0]; H.pits++; H.served=true; raceMsg('GO GO GO · עצירה '+H.lastStop.toFixed(2)+' שנ׳',2200,'good'); } }
   } else { H.inLane=false; H.pitLim=0; H.served=false; H.boxHint=false; if(H.servicing){ H.servicing=false; H.hold=false; H.stop=null; } }
   // finish handling for human
   if(H.finished&&R.state!=='finished'){ R.state='finished'; H.parked=false; raceMsg('🏁 סיום המירוץ — חוזר למוסך',3500,'good'); }
@@ -2151,7 +2162,7 @@ function lapTimeEst(R){ const H=R.H; if(H.lastLap) return H.lastLap; const A=R.a
 function pitRejoin(R,extra){ const H=R.H, o=R.order||[], loss=pitLossEst(R)+(extra||0), vs=R.T.N*R.T.ds/lapTimeEst(R); let pos=Math.max(1,o.indexOf(H)+1), ahead=null;
   for(const c of o){ if(c===H||c.finished) continue; const gap=(H.prog-c.prog)/vs; if(gap>0&&gap<loss) pos++; }
   let best=1e9; for(const c of o){ if(c===H||c.finished) continue; const gap=(c.prog-H.prog)/vs+loss; if(gap>0&&gap<best){ best=gap; ahead=c; } } return {pos:Math.min(pos,o.length||pos),loss:loss,ahead:ahead,gap:best<1e9?best:null}; }
-function recCompound(R){ const T=R.T, wet=T.wx?T.wx.wet:0, rc=rainCompoundFor(wet); if(rc) return rc; const left=Math.max(0,R.totalLaps-(R.H.lapsDone||0)); const f=left/Math.max(1,R.totalLaps); return f<=0.35?'soft':(f<=0.6?'medium':'hard'); }
+function recCompound(R){ const T=R.T, wet=T.wx?T.wx.wet:0, rc=rainCompoundFor(wet); if(rc) return rc; const left=Math.max(1,R.totalLaps-(R.H.lapsDone||0)); const H=R.H, used=H.pits?null:(COMPOUNDS[H.compound]&&!COMPOUNDS[H.compound].rain?H.compound:null); return pickCompound(T,left,R.totalLaps>=10?used:null); }
 function requestBox(){ const R=RACE,H=R&&R.H; if(!running||!H||!(R.state==='racing'||R.state==='flying')) return; if(H.servicing) return;
   if(H.boxReq||H.autoPit){ H.boxReq=false; H.autoPit=null; raceMsg('בוטל — לא נכנסים לפיט',1800); return; }
   H.boxReq=true; raceMsg('BOX BOX — נכנסים לפיט בכניסה הבאה · '+COMPOUNDS[R.pitCompound].name,2600,'good');
@@ -2326,13 +2337,14 @@ const HAP={ pad:null, t:0, prevState:'', prevGear:0, kerbT:0, lastPhone:0,
 };
 function audioUpdate(H,rival,dt,cam){ if(!AUD.ctx) return; AUD.acc=(AUD.acc||0)+dt; if(AUD.acc<(MOBILE?0.05:0.033)) return; AUD.acc=0; const cock=cam===2;
   if(AUD.lastThr>0.6&&H.thr<0.2&&H.rpm>8500&&H.u>20){ const n=MOBILE?1:2+Math.floor(Math.random()*4); for(let k=0;k<n;k++){ if(MOBILE) crackle(0.26+Math.random()*0.14); else setTimeout(()=>crackle(0.22+Math.random()*0.2),k*55+Math.random()*40); } }
-  if(AUD.lastGear&&H.gear!==AUD.lastGear&&H.u>8){ crackle(0.28); if(H.gear>AUD.lastGear) thump(0.45); }
+  if(AUD.lastGear&&H.gear!==AUD.lastGear&&H.u>8){ crackle(0.28); if(H.gear>AUD.lastGear) thump(0.45); else AUD.blip=0.13; }   /* downshift: a short throttle blip */
   AUD.lastThr=H.thr; AUD.lastGear=H.gear;
   const C=AUD.ctx, t=C.currentTime;
   AUD.master.gain.setTargetAtTime(cock?0.95:0.72,t,0.2);
-  const rpm=H.rpm, f0=rpm/60*2.15, thr=H.thr, sp=Math.max(0,H.u);
+  const bl=(AUD.blip||0)>0?Math.min(1,AUD.blip/0.08):0; AUD.blip=Math.max(0,(AUD.blip||0)-(MOBILE?0.05:0.033));
+  const rpm=Math.min(15000,H.rpm*(1+0.09*bl)), f0=rpm/60*2.15, thr=Math.max(H.thr,0.85*bl), sp=Math.max(0,H.u);
   const load=Math.min(1,0.22+thr*0.85+(rpm/15000)*0.3);
-  const cut=H.shiftT>0?0.32:(rpm>14750?0.62+0.38*Math.abs(Math.sin(t*62)):1);
+  const cut=bl>0?1:H.shiftT>0?0.32:(rpm>14750?0.62+0.38*Math.abs(Math.sin(t*62)):1);
   AUD.eBright.o.frequency.setTargetAtTime(f0,t,0.04); AUD.eDark.o.frequency.setTargetAtTime(f0*0.998,t,0.04);
   AUD.eGrit.o.frequency.setTargetAtTime(f0*2.01,t,0.04); AUD.eSub.o.frequency.setTargetAtTime(f0*0.5,t,0.05);
   AUD.pulse.frequency.setTargetAtTime(f0,t,0.04);
@@ -2783,7 +2795,12 @@ ENG.update=function(dt){
     if(w>0.7&&!ENG.fl.w2){ ENG.fl.w2=1; if(R.mode==='race'&&!H.boxReq&&!H.inLane&&R.totalLaps-(H.lapsDone||0)>=2){ R.pitCompound=recCompound(R); const rj=pitRejoin(R); ENG.say(L('בוקס, בוקס. הצמיגים גמורים. לחץ P, נלביש '+ENG.cmp(R.pitCompound)+'. תחזור במקום '+rj.pos+'.','Box, box. The tyres are gone. Press P, we fit the '+ENG.cmp(R.pitCompound)+'. You rejoin P'+rj.pos+'.'),3); raceMsg('המהנדס: BOX — לחץ P · '+COMPOUNDS[R.pitCompound].name,4000); } else ENG.say(L('בלאי צמיגים גבוה. שקול עצירה בפיט.','Tyre wear is high. Consider boxing.'),2); }
     if(R.mode==='race'&&!H.boxReq&&!H.inLane&&!H.finished&&R.T.wx&&R.totalLaps-(H.lapsDone||0)>=1){ const wet=R.T.wx.wet, onRain=!!cp.rain, need=wet>0.35&&!onRain?'rain':(wet<0.12&&onRain?'dry':null);
       if(need&&ENG.can('wxbox',60)){ R.pitCompound=recCompound(R); ENG.say(need==='rain'?L('המסלול נרטב. בוקס, בוקס, לצמיגי '+ENG.cmp(R.pitCompound)+'. לחץ P.','Track is getting wet. Box, box for '+ENG.cmp(R.pitCompound)+'. Press P.'):L('המסלול מתייבש. בוקס לסליקים, '+ENG.cmp(R.pitCompound)+'. לחץ P.','Track is drying. Box for slicks, '+ENG.cmp(R.pitCompound)+'. Press P.'),3); raceMsg('המהנדס: BOX — לחץ P · '+COMPOUNDS[R.pitCompound].name,4000); } }
-    if(tmax>cp.topt+24&&H.u>35&&ENG.can('hot',70)) ENG.say(L('הצמיגים חמים מדי. תרגע בכניסה לפניות.','Tyres are overheating. Ease off on corner entry.'),1);
+    /* out-lap on blanket-warm tyres: warn, then say when they are in the window */
+    if(H.outLap&&!cp.rain){ if(!ENG.fl.out&&H.u>15){ ENG.fl.out=1; ENG.say(L('צמיגים חדשים וקרים. אחיזה נמוכה בפניות הראשונות, תבלום מוקדם.','New tyres, still cold. Low grip for the first corners, brake early.'),2); }
+      else if(ENG.fl.out&&tavg>cp.topt-8){ H.outLap=false; ENG.fl.out=0; ENG.say(L('הצמיגים בחלון. אפשר ללחוץ.','Tyres are in the window. You can push.'),1); } }
+    const tF=Math.max(H.tyreT[0],H.tyreT[1]), tR=Math.max(H.tyreT[2],H.tyreT[3]);
+    if(tmax>cp.topt+20&&H.u>35&&ENG.can('hot',60)) ENG.say(tR>tF+6?L('האחוריים מתחממים. תהיה עדין עם הגז ביציאה מהפניות.','Rears are overheating. Be gentle on the throttle out of the corners.'):(tF>tR+6?L('הקדמיים מתחממים. פחות היגוי, תבלום ישר.','Fronts are overheating. Less steering lock, brake in a straight line.'):L('הצמיגים חמים מדי. תרגע בכניסה לפניות.','Tyres are overheating. Ease off on corner entry.')),1);
+    if(R.T.wx&&R.T.wx.wet>0.12&&R.T.wx.wet<0.6&&!cp.rain&&H.u>25&&ENG.can('dryline',120)) ENG.say(L('יש קו יבש. תישאר עליו, מחוץ לקו רטוב מאוד.','There is a dry line. Stay on it, off line is still very wet.'),1);
     else if(tavg<cp.topt-26&&H.u>30&&R.t-(R.goTime||0)>25&&ENG.can('cold',90)) ENG.say(L('הצמיגים קרים. תחמם אותם, תעשה זגזוגים.','Tyres are cold. Weave and get some temperature in them.'),1);
     if(H.fuel<3&&!ENG.fl.fuel&&race){ ENG.fl.fuel=1; ENG.say(L('מפלס הדלק נמוך. תנהל את ההאצות.','Fuel is low. Manage your throttle.'),2); }
   }
