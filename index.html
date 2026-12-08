@@ -1205,7 +1205,7 @@ function buildCarGeo(team){
   // --- engine cover, shark fin, airbox, exhaust ---
   body.push({geo:loft([{z:0.2,w:0.2,h:0.17,y:0.74},{z:0.9,w:0.19,h:0.17,y:0.7},{z:1.5,w:0.13,h:0.12,y:0.6},{z:2.2,w:0.05,h:0.06,y:0.5}],12),color:C});
   body.push(box(0.025,0.28,1.5,0,0.95,1.2,C)); body.push(box(0.027,0.04,1.5,0,1.1,1.2,A));
-  body.push({geo:loft([{z:-0.3,w:0.15,h:0.16,y:0.96},{z:0.2,w:0.17,h:0.15,y:0.9}],12),color:CF}); body.push({geo:new THREE.CylinderGeometry(0.12,0.12,0.03,14),m:M4(0,0.96,-0.31,Math.PI/2),color:0x040405});
+  const ab=body.length; body.push({geo:loft([{z:-0.3,w:0.15,h:0.16,y:0.96},{z:0.2,w:0.17,h:0.15,y:0.9}],12),color:CF}); body.push({geo:new THREE.CylinderGeometry(0.12,0.12,0.03,14),m:M4(0,0.96,-0.31,Math.PI/2),color:0x040405}); const ab2=body.length;
   body.push(rod([0,0.5,1.8],[0,0.62,2.45],0.045,0x3a3028,8));
   // --- floor, splitter, diffuser ---
   cf.push(box(1.6,0.045,3.9,0,0.12,0.0,0xffffff)); body.push(box(1.62,0.012,0.04,0,0.135,0.0,W)); cf.push(box(1.2,0.03,0.5,0,0.11,-2.0,0xffffff));
@@ -1221,11 +1221,11 @@ function buildCarGeo(team){
   const hs=body.length;
   for(const sx of [1,-1]){ both(rod([0.2*sx,0.72,-0.5],[0.17*sx,0.87,-0.72],0.011,CF,6)); both(rod([0.17*sx,0.87,-0.72],[0,0.85,-1.06],0.011,CF,6)); body.push(rod([0.2*sx,0.7,-0.1],[0.2*sx,0.72,-0.5],0.014,CF,6)); }
   both(rod([0,0.85,-1.06],[0,0.7,-1.12],0.016,CF,6)); body.push(rod([0.2,0.7,-0.1],[-0.2,0.7,-0.1],0.012,CF,5));
-  body.push({geo:new THREE.SphereGeometry(0.15,12,10),m:M4(0,0.76,-0.28,0,0,0,1,1.05,1.12),color:A}); body.push(box(0.2,0.07,0.1,0,0.77,-0.41,0x0b1520)); body.push(box(0.1,0.06,0.12,0,0.78,-0.12,C)); const he=body.length;
+  const hl=body.length; body.push({geo:new THREE.SphereGeometry(0.15,12,10),m:M4(0,0.76,-0.28,0,0,0,1,1.05,1.12),color:A}); body.push(box(0.2,0.07,0.1,0,0.77,-0.41,0x0b1520)); body.push(box(0.1,0.06,0.12,0,0.78,-0.12,C)); const he=body.length;
   body.push(box(0.4,0.2,0.3,0,0.62,0.0,0x23262c));
   const g={full:mergeParts(body),front:mergeParts(front),cf:mergeParts(cf)};
-  /* the body without halo and helmet, for the high cockpit camera (built only when that camera is first used) */
-  g.openFn=()=>mergeParts(body.filter((p,i)=>i<hs||i>=he));
+  /* the body without the halo and airbox (helmet kept), for the high cockpit camera (built only when that camera is first used) */
+  g.openFn=()=>mergeParts(body.filter((p,i)=>(i<hs||i>=hl)&&(i<ab||i>=ab2)));
   carGeoCache[key]=g; return g;
 }
 const wheelCache={};
@@ -2411,9 +2411,9 @@ function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const
     camera.position.set(ex,ey+kb+EYE.y+hd.y+bp*EYE.f,ez); camera.rotation.set(EYE.pitch+bp+hd.pitch+Math.atan(H.slopeV||0)*0.9,-H.psi+hd.yaw,br+hd.roll-(H.bank||0),'YXZ'); fov=cockpitFov();
     // the wheel is bolted to the car, not to the head: undo the head motion on the camera-attached cockpit
     if(cockpit){ cockpit.position.set(-hd.x,-hd.y,hd.z); cockpit.rotation.set(-hd.pitch,-hd.yaw,-hd.roll,'ZXY'); } }
-  else if(camMode===4){ /* high cockpit: above the driver's head, no halo, the nose and the track ahead */
+  else if(camMode===4){ /* high cockpit: just behind the driver's helmet, ~18 cm above it (airbox hidden), no halo, the nose and the track ahead */
     const bp=CLAMP(H.ax,-30,30)*0.0012, br=CLAMP(H.ay,-45,45)*0.0008, kb=H.surf==='kerb'?Math.sin(R.t*70)*0.01:0;
-    camera.position.set(H.x-fx*0.75+sh()*0.3,ey+2.05+kb,H.z-fz*0.75+sh()*0.3); camera.rotation.set(-0.19+bp+Math.atan(H.slopeV||0)*0.9,-H.psi,br-(H.bank||0),'YXZ'); fov=68+Math.min(10,sp*0.09); }
+    camera.position.set(H.x+fx*0.12+sh()*0.15,ey+1.1+kb,H.z+fz*0.12+sh()*0.15); camera.rotation.set(-0.11+bp+Math.atan(H.slopeV||0)*0.9,-H.psi,br-(H.bank||0),'YXZ'); fov=68+Math.min(10,sp*0.09); }
   else { camera.position.set(H.x+fx*1.2,ey+0.5+sh()*0.4,H.z+fz*1.2); camera.rotation.set(Math.atan(H.slopeV||0)*0.9,-H.psi,0,'YXZ'); fov=86; }
   if(Math.abs(camera.fov-fov)>0.3){ camera.fov+=(fov-camera.fov)*(camMode===2?1:Math.min(1,dt*4)); camera.updateProjectionMatrix(); }
   if(cockpit&&camMode===2){ const spn=cockpit.userData.spin; spn.rotation.z=-H.steer/0.34*1.5; updateArms(cockpit); }
