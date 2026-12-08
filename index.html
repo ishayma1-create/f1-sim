@@ -1224,9 +1224,10 @@ function buildCarGeo(team){
   both(rod([0,0.85,-1.06],[0,0.7,-1.12],0.016,CF,6)); body.push(rod([0.2,0.7,-0.1],[-0.2,0.7,-0.1],0.012,CF,5));
   const hl=body.length; body.push({geo:new THREE.SphereGeometry(0.15,12,10),m:M4(0,0.76,-0.28,0,0,0,1,1.05,1.12),color:A}); body.push(box(0.2,0.07,0.1,0,0.77,-0.41,0x0b1520)); body.push(box(0.1,0.06,0.12,0,0.78,-0.12,C)); const he=body.length;
   body.push(box(0.4,0.2,0.3,0,0.62,0.0,0x23262c));
-  const g={full:mergeParts(body),front:mergeParts(front),cf:mergeParts(cf),fw:mergeParts(fw)};
-  /* the body without the halo and airbox (helmet kept), for the high cockpit camera (built only when that camera is first used) */
-  g.openFn=()=>mergeParts(body.filter((p,i)=>(i<hs||i>=hl)&&(i<ab||i>=ab2)));
+  /* the helmet is a separate, textured mesh that leans with the g-forces (see makeHead) */
+  const g={full:mergeParts(body.filter((p,i)=>i<hl||i>=he)),front:mergeParts(front),cf:mergeParts(cf),fw:mergeParts(fw)};
+  /* the body without the halo and airbox, for the high cockpit camera (built only when that camera is first used) */
+  g.openFn=()=>mergeParts(body.filter((p,i)=>(i<hs||i>=he)&&(i<ab||i>=ab2)));
   carGeoCache[key]=g; return g;
 }
 const wheelCache={};
@@ -1287,6 +1288,28 @@ function contactShadowCanvas(){ const c=mkCanvas(128,256), x=c.getContext('2d');
 let tyreTextTex=null; function tyreText(){ if(tyreTextTex) return tyreTextTex; const c=mkCanvas(512,512), x=c.getContext('2d'); x.translate(256,256); x.fillStyle='#ffffff'; x.font='bold 40px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle';
   const word='F1 SIM', rad=256*0.84, span=0.62; for(const base of [0,Math.PI]){ for(let i=0;i<word.length;i++){ const a=base-span/2+span*i/(word.length-1); x.save(); x.rotate(a); x.translate(0,-rad); x.fillText(word[i],0,0); x.restore(); } }
   tyreTextTex=new THREE.CanvasTexture(c); tyreTextTex.encoding=THREE.sRGBEncoding; tyreTextTex.anisotropy=4; return tyreTextTex; }
+/* driver's helmet: own design per race number (base, crown, band, number), visor and rear fin; pivots at the neck */
+const helmetTexCache={};
+function helmetTex(team,num){ const k=team+'_'+num; if(helmetTexCache[k]) return helmetTexCache[k];
+  const PAL=['#f4f4f4','#ffd400','#e10600','#0a2a8a','#00a0e0','#ff7a00','#16161a','#1fa34a','#ff4fa0','#7a2bd6','#c0c4c8','#00c2a8'];
+  let h=(num*2654435761)>>>0; const pick=()=>{ h=(h*1103515245+12345)>>>0; return PAL[(h>>>16)%PAL.length]; };
+  const base=pick(); let c2=pick(); while(c2===base) c2=pick(); const tm=TEAMS[team%TEAMS.length], tc='#'+tm.c.toString(16).padStart(6,'0');
+  const cv=mkCanvas(256,128), x=cv.getContext('2d'); x.fillStyle=base; x.fillRect(0,0,256,128);
+  x.fillStyle=c2; x.fillRect(0,0,256,22); for(let i=0;i<8;i++){ x.beginPath(); x.moveTo(i*32,22); x.lineTo(i*32+16,38); x.lineTo(i*32+32,22); x.fill(); }   // crown with points
+  x.fillStyle=tc; x.fillRect(0,56,256,9); x.fillStyle=c2; x.fillRect(0,65,256,5);                                                         // band
+  x.font='bold italic 26px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.lineWidth=4; x.strokeStyle='rgba(0,0,0,.5)';
+  x.fillStyle='#fff'; for(const cx of [0,128,256]){ x.strokeText(String(num),cx,44); x.fillText(String(num),cx,44); }   // both sides (u=0 wraps)
+  const t=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.anisotropy=4; return (helmetTexCache[k]=t); }
+const HEADGEO={}; function makeHead(team,num,ghostMat){
+  if(!HEADGEO.h){ HEADGEO.h=new THREE.SphereGeometry(0.15,22,14); HEADGEO.v=new THREE.BoxGeometry(0.2,0.07,0.1); HEADGEO.f=new THREE.BoxGeometry(0.1,0.06,0.12); }
+  const tm=TEAMS[team%TEAMS.length], hd=new THREE.Group(); hd.position.set(0,0.62,-0.26);
+  const hm=new THREE.Mesh(HEADGEO.h,ghostMat||new THREE.MeshPhysicalMaterial({map:helmetTex(team,num),roughness:0.25,metalness:0.1,clearcoat:1,clearcoatRoughness:0.05})); hm.position.set(0,0.14,-0.02); hm.scale.set(1,1.05,1.12); hm.castShadow=!ghostMat;
+  const vm=new THREE.Mesh(HEADGEO.v,ghostMat||MATS.visor||(MATS.visor=new THREE.MeshStandardMaterial({color:0x0b1520,roughness:0.08,metalness:0.6,envMapIntensity:1.6}))); vm.position.set(0,0.15,-0.15);
+  const fm=new THREE.Mesh(HEADGEO.f,ghostMat||new THREE.MeshStandardMaterial({color:tm.c,roughness:0.3,metalness:0.2})); fm.position.set(0,0.16,0.14);
+  hd.add(hm); hd.add(vm); hd.add(fm); hd.userData={p:0,r:0}; return hd; }
+/* the driver's head is thrown to the outside in corners and forward under braking (relative to the chassis) */
+function headLean(o,ax,ay,dt){ const h=o.head; if(!h) return; const u=h.userData, k=Math.min(1,dt*7);
+  u.r+=(CLAMP(ay*0.0042,-0.22,0.22)-u.r)*k; u.p+=(CLAMP(ax*0.005,-0.2,0.12)-u.p)*k; h.rotation.set(u.p,0,u.r); }
 function makeCar(team,compound,ghost,num){
   const g=buildCarGeo(team), grp=new THREE.Group(); let mat=carMat();
   if(ghost){ mat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.34,depthWrite:false}); }
@@ -1300,8 +1323,9 @@ function makeCar(team,compound,ghost,num){
   // brake light + blob shadow
   const bl=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.07,0.04),new THREE.MeshBasicMaterial({color:0x330000})); bl.position.set(0,0.62,2.35); grp.add(bl);
   let blob=null; if(!ghost){ blob=new THREE.Mesh(new THREE.PlaneGeometry(2.4,6.0),new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-6})); blob.rotation.x=-Math.PI/2; blob.position.set(0,0.07,-0.45); grp.add(blob); }
+  const head=makeHead(team,num||(2*team+1),ghost?mat:null); grp.add(head);
   let dec=null; if(!ghost){ try{ dec=carDecals(team,num||(2*team+1)); dec.renderOrder=2; grp.add(dec); }catch(e){ dec=null; } }
-  toLinear(grp); scene.add(grp); const rec={cmp:compound,grp:grp,body:body,fbody:fbody,cfb:cfb,wheels:wheels,bl:bl,blob:blob,dec:dec,spin:0,team:team,openFn:g.openFn}; wheels.forEach(w=>{ w.by=w.piv.position.y; }); if(!ghost&&ASSET.attach) ASSET.attach(rec); return rec;
+  toLinear(grp); scene.add(grp); const rec={cmp:compound,grp:grp,body:body,fbody:fbody,cfb:cfb,wheels:wheels,bl:bl,blob:blob,dec:dec,head:head,spin:0,team:team,openFn:g.openFn}; wheels.forEach(w=>{ w.by=w.piv.position.y; }); if(!ghost&&ASSET.attach) ASSET.attach(rec); return rec;
 }
 // visible damage: the front wing sags / loses one side, a flat tyre sits lower and smaller
 function carDamageVis(o,wd,pu){ wd=wd||0; const key=(wd>0.15?Math.round(wd*10):0)+'|'+(pu?pu.join(''):'0000'); if(o.dmgKey===key) return; o.dmgKey=key;
@@ -2440,7 +2464,7 @@ function updateArms(c){ const sp=c.userData.spin, a=c.userData.arms; if(!sp||!a)
     r.m.position.copy(r.e).add(_armW).multiplyScalar(0.5); r.m.scale.set(1,L,1); r.m.quaternion.setFromUnitVectors(_armUp,_armD.normalize()); } }
 function applyCamVis(){ const H=RACE.H; const o=carObjs[0]; if(!o) return; const cp=camMode===2, hc=camMode===4; document.body.classList.toggle('cp',cp);
   if(hc&&!o.obody&&o.openFn){ try{ const geo=o.openFn(); o.obody=new THREE.Mesh(geo,o.body.material); toLinear({traverse:f=>f({geometry:geo})}); o.grp.add(o.obody); }catch(e){ console.error(e); } }
-  if(o.obody) o.obody.visible=hc&&!o.model; o.body.visible=hc?(!o.obody||!!o.model):(cp?!!o.model:camMode!==3); o.fbody.visible=camMode===3||(cp&&!o.model); if(cockpit) cockpit.visible=cp; if(o.dec) o.dec.visible=camMode!==3&&!o.model; HEAD.reset=true; o.wheels.forEach(w=>{ w.piv.visible=true; }); camera.near=cp?0.04:(camMode===3||hc?0.12:0.3); camera.updateProjectionMatrix(); }
+  if(o.obody) o.obody.visible=hc&&!o.model; o.body.visible=hc?(!o.obody||!!o.model):(cp?!!o.model:camMode!==3); o.fbody.visible=camMode===3||(cp&&!o.model); if(cockpit) cockpit.visible=cp; if(o.dec) o.dec.visible=camMode!==3&&!o.model; if(o.head) o.head.visible=!cp&&camMode!==3&&!o.model; HEAD.reset=true; o.wheels.forEach(w=>{ w.piv.visible=true; }); camera.near=cp?0.04:(camMode===3||hc?0.12:0.3); camera.updateProjectionMatrix(); }
 function updateCamera(dt){ const R=RACE,H=R.H,o=carObjs[0]; if(!o) return; const sp=Math.max(0,H.u); const ey=(H.elev||0)+(H.bankH||0); const fx=Math.sin(H.psi), fz=-Math.cos(H.psi), rx=Math.cos(H.psi), rz=Math.sin(H.psi);
   let dy=H.psi-camYaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; camYaw+=dy*(1-Math.exp(-dt*(camMode===1?3.2:5.5)));
   const shake=(H.surf==='kerb'?0.03:0)+(H.surf==='grass'?0.05:0)+Math.min(0.06,H.impact*0.01); camShake=Math.max(shake,camShake*Math.exp(-dt*5)); H.impact*=Math.exp(-dt*3);
@@ -2551,7 +2575,7 @@ async function loadCarAsset(url,cfg){
   ASSET.model=wrap;
 }
 ASSET.attach=function(o){
-  try{ if(!ASSET.model||o.model||!o.grp) return; const M=ASSET.manifest&&ASSET.manifest.car||{}; const c=ASSET.model.clone(true); o.grp.add(c); o.model=c; o.oldBody=o.body; o.oldBody.visible=false; o.body=c; if(o.dec) o.dec.visible=false;
+  try{ if(!ASSET.model||o.model||!o.grp) return; const M=ASSET.manifest&&ASSET.manifest.car||{}; const c=ASSET.model.clone(true); o.grp.add(c); o.model=c; o.oldBody=o.body; o.oldBody.visible=false; o.body=c; if(o.dec) o.dec.visible=false; if(o.head) o.head.visible=false;
     if(M.hideWheels) o.wheels.forEach(w=>{ w.mesh.visible=false; if(w.rim) w.rim.visible=false; if(w.disc) w.disc.visible=false; }); }catch(e){}
 };
 /* the grass photo is dry turf (mean ~ #97835a): pull it towards a watered green, a little drier on the open, sun-baked circuits */
@@ -3050,9 +3074,10 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   H.spinV=(H.spinV||0)-(Math.max(0,H.u)/0.35)*dt; const kb=H.surf==='kerb'?Math.sin(R.t*70)*0.012:0;
   ey=H.elev||0; const hw2=T.width/2+1.4, bH=T.bank?-Math.tan(bankAt(T,H.s||0))*CLAMP(H.d||0,-hw2,hw2):0; H.bankH=bH; o0.u=H.u; setCarCompound(o0,H.compound); carDamageVis(o0,H.wingDmg,H.punct); placeCar(o0,H.x,H.z,H.psi,H.steer,H.spinV,H.brk,kb+ey+bH+0.07*stopJack(H.servicing&&H.stop),ax*0.0016+Math.atan(H.slopeV||0)*0.9,ay*0.0011-(H.bank||0));
   if(o0.blob) o0.blob.position.y=0.07-kb;
+  headLean(o0,ax,ay,dt);
   // AI visuals
   updatePitCrew(R,T,dt);
-  for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; o.grp.visible=!A.out; if(A.out) continue; setCarCompound(o,A.compound); carDamageVis(o,A.wingDmg,A.punct); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s)+(A.pitState===3?0.07*stopJack(A.stop):0)-(T.bank?Math.tan(bankAt(T,A.s))*CLAMP(A.d,-T.width/2-1.4,T.width/2+1.4):0),Math.atan(slopeAt(T,A.s))*0.9,-bankAt(T,A.s)); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
+  for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; o.grp.visible=!A.out; if(A.out) continue; setCarCompound(o,A.compound); carDamageVis(o,A.wingDmg,A.punct); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; if(dt>0){ let dp=A.psi-(o._pp===undefined?A.psi:o._pp); dp=Math.atan2(Math.sin(dp),Math.cos(dp)); headLean(o,CLAMP((A.v-(o._pv===undefined?A.v:o._pv))/dt,-50,25),CLAMP(A.v*dp/dt,-50,50),dt); } o._pp=A.psi; o._pv=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s)+(A.pitState===3?0.07*stopJack(A.stop):0)-(T.bank?Math.tan(bankAt(T,A.s))*CLAMP(A.d,-T.width/2-1.4,T.width/2+1.4):0),Math.atan(slopeAt(T,A.s))*0.9,-bankAt(T,A.s)); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
   rcVisual(R,dt);
   tunnelFx(dt); if(mcWave){ mcWave.offset.x+=dt*0.004; mcWave.offset.y+=dt*0.0025; }
   // ghost
