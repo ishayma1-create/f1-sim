@@ -1097,7 +1097,7 @@ function initRenderer(){
   const cc=mkCanvas(128,64),cx=cc.getContext('2d'); for(let i=0;i<14;i++){ const g=cx.createRadialGradient(20+Math.random()*88,32,2,20+Math.random()*88,32,26); g.addColorStop(0,'rgba(255,255,255,.55)'); g.addColorStop(1,'rgba(255,255,255,0)'); cx.fillStyle=g; cx.fillRect(0,0,128,64); }
   const ct=new THREE.CanvasTexture(cc); for(let i=0;i<16;i++){ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:ct,fog:false,transparent:true,opacity:0.45,depthWrite:false})); const a=Math.random()*6.283, r=1800+Math.random()*2600; sp.position.set(Math.cos(a)*r,900+Math.random()*700,Math.sin(a)*r); sp.scale.set(950+Math.random()*700,340+Math.random()*180,1); sp.userData.cloud=1; skyMesh.add(sp); }
   // blob shadow + particle sprite
-  const bc=mkCanvas(64,64),bx=bc.getContext('2d'),bg=bx.createRadialGradient(32,32,2,32,32,31); bg.addColorStop(0,'rgba(0,0,0,.55)'); bg.addColorStop(1,'rgba(0,0,0,0)'); bx.fillStyle=bg; bx.fillRect(0,0,64,64); blobTex=new THREE.CanvasTexture(bc);
+  blobTex=new THREE.CanvasTexture(contactShadowCanvas());
   const pc=mkCanvas(64,64),px=pc.getContext('2d'),pg=px.createRadialGradient(32,32,1,32,32,31); pg.addColorStop(0,'rgba(255,255,255,.9)'); pg.addColorStop(1,'rgba(255,255,255,0)'); px.fillStyle=pg; px.fillRect(0,0,64,64); const partTex=new THREE.CanvasTexture(pc);
   const mk=(n,size,blend)=>{ const g=new THREE.BufferGeometry(); const p0=new Float32Array(n*3); for(let i=0;i<n;i++) p0[i*3+1]=-50; g.setAttribute('position',new THREE.BufferAttribute(p0,3)); g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(n*3),3)); const pts=new THREE.Points(g,new THREE.PointsMaterial({size:size,map:partTex,vertexColors:true,transparent:true,depthWrite:false,blending:blend,sizeAttenuation:true,opacity:0.85})); pts.frustumCulled=false; scene.add(pts); return {pts:pts,n:n,pos:g.attributes.position,col:g.attributes.color,life:new Float32Array(n),vel:new Float32Array(n*3),i:0,max:new Float32Array(n)}; };
   partSmoke=mk(150,4.2,THREE.NormalBlending); partSpark=mk(160,0.9,THREE.AdditiveBlending); partSpray=mk(900,3.4,THREE.AdditiveBlending);
@@ -1169,7 +1169,7 @@ function updateParticles(ps,dt,grav,fadeCol){ let any=false; for(let i=0;i<ps.n;
 // ---------- F1 car model ----------
 const carGeoCache={};
 function loft(secs,seg,xo){ seg=seg||20; const pos=[],idx=[]; const n=secs.length;
-  for(let i=0;i<n;i++){ const s=secs[i]; const e=s.e||2.6; for(let k=0;k<seg;k++){ const an=k/seg*Math.PI*2, c=Math.cos(an), sn=Math.sin(an); const ex=Math.sign(c)*Math.pow(Math.abs(c),2/e), ey=Math.sign(sn)*Math.pow(Math.abs(sn),2/e); pos.push((xo||0)+ex*s.w,s.y+ey*s.h*(sn<0?(s.fb||1):1),s.z); } }
+  for(let i=0;i<n;i++){ const s=secs[i]; const e=s.e||2.6; for(let k=0;k<seg;k++){ const an=k/seg*Math.PI*2, c=Math.cos(an), sn=Math.sin(an); const ex=Math.sign(c)*Math.pow(Math.abs(c),2/e), ey=Math.sign(sn)*Math.pow(Math.abs(sn),2/e); pos.push((xo||0)+(s.x||0)+ex*s.w*(sn<0?(s.bw||1):1),s.y+ey*s.h*(sn<0?(s.fb||1):1),s.z); } }
   for(let i=0;i<n-1;i++) for(let k=0;k<seg;k++){ const a=i*seg+k,b=i*seg+(k+1)%seg,c=(i+1)*seg+k,d=(i+1)*seg+(k+1)%seg; idx.push(a,b,c,b,d,c); }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals(); return g; }
 function rod(a,b,r,color,seg){ const va=new THREE.Vector3(a[0],a[1],a[2]), vb=new THREE.Vector3(b[0],b[1],b[2]); const d=vb.clone().sub(va), len=d.length(); const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.clone().normalize()); const m=new THREE.Matrix4().compose(va.clone().add(vb).multiplyScalar(0.5),q,new THREE.Vector3(1,1,1)); return {geo:new THREE.CylinderGeometry(r,r,len,seg||6),m:m,color:color}; }
@@ -1189,9 +1189,10 @@ function buildCarGeo(team){
   both(box(0.05,0.06,1.0,0.235,0.685,-0.38,CF)); both(box(0.05,0.06,1.0,-0.235,0.685,-0.38,CF)); both(box(0.44,0.06,0.05,0,0.685,-0.9,CF)); both(box(0.44,0.06,0.05,0,0.685,0.12,CF));
   // --- sidepods ---
   for(const sx of [1,-1]){ const xo=0.5*sx;
-    body.push({geo:loft([{z:-0.95,w:0.2,h:0.15,y:0.33,fb:0.9},{z:-0.3,w:0.27,h:0.2,y:0.34},{z:0.5,w:0.29,h:0.2,y:0.34},{z:1.3,w:0.2,h:0.15,y:0.31},{z:2.0,w:0.05,h:0.06,y:0.28}],12,xo),color:C});
-    body.push({geo:new THREE.BoxGeometry(0.22,0.17,0.04),m:M4(xo,0.34,-0.955),color:0x050507});           // inlet
-    body.push(box(0.012,0.06,0.3,xo+0.292*sx,0.3,0.9,A)); // accent stripe (the team name is a decal, see carDecals)
+    /* 2026-style: small high inlet, wide shoulder, deep undercut below, downwash ramp to the rear */
+    body.push({geo:loft([{z:-1.0,x:-0.03*sx,w:0.12,h:0.12,y:0.47,bw:0.7},{z:-0.8,x:0,w:0.25,h:0.15,y:0.46,bw:0.45,fb:1.3},{z:-0.1,x:0,w:0.29,h:0.17,y:0.43,bw:0.38,fb:1.45},{z:0.6,x:-0.04*sx,w:0.25,h:0.14,y:0.38,bw:0.42,fb:1.4},{z:1.3,x:-0.17*sx,w:0.15,h:0.1,y:0.32,bw:0.6},{z:1.9,x:-0.28*sx,w:0.05,h:0.05,y:0.28}],16,xo),color:C});
+    body.push({geo:new THREE.BoxGeometry(0.2,0.2,0.04),m:M4(xo-0.03*sx,0.47,-0.99),color:0x050507});           // inlet
+    body.push({geo:new THREE.BoxGeometry(0.012,0.035,0.5),m:M4(xo+0.268*sx,0.5,0.15,0,sx*0.11,0),color:A}); // accent line on the shoulder (team name: see carDecals)
     // bargeboards + turning vanes
     cf.push(box(0.015,0.24,0.8,0.36*sx,0.24,-1.35,0xffffff)); cf.push(box(0.015,0.2,0.5,0.28*sx,0.22,-1.0,0xffffff)); cf.push(box(0.06,0.012,2.6,0.79*sx,0.15,0.2,0xffffff));
     // mirrors
@@ -1208,7 +1209,7 @@ function buildCarGeo(team){
   const ab=body.length; body.push({geo:loft([{z:-0.3,w:0.15,h:0.16,y:0.96},{z:0.2,w:0.17,h:0.15,y:0.9}],12),color:CF}); body.push({geo:new THREE.CylinderGeometry(0.12,0.12,0.03,14),m:M4(0,0.96,-0.31,Math.PI/2),color:0x040405}); const ab2=body.length;
   body.push(rod([0,0.5,1.8],[0,0.62,2.45],0.045,0x3a3028,8));
   // --- floor, splitter, diffuser ---
-  cf.push(box(1.6,0.045,3.9,0,0.12,0.0,0xffffff)); body.push(box(1.62,0.012,0.04,0,0.135,0.0,W)); cf.push(box(1.2,0.03,0.5,0,0.11,-2.0,0xffffff));
+  cf.push(box(1.6,0.045,3.9,0,0.12,0.0,0x8c8c8c)); body.push(box(1.62,0.012,0.04,0,0.135,0.0,W)); cf.push(box(1.2,0.03,0.5,0,0.11,-2.0,0xffffff));
   cf.push({geo:new THREE.BoxGeometry(1.1,0.04,0.6),m:M4(0,0.19,2.0,-0.32),color:0xffffff}); for(let k=-2;k<=2;k++) cf.push(box(0.012,0.14,0.55,k*0.2,0.2,2.0,0xffffff,-0.3));
   // --- rear wing with DRS flap, endplates, beam wing, rain light ---
   body.push(box(1.0,0.035,0.36,0,0.98,2.18,C)); body.push(box(1.0,0.03,0.24,0,1.05,2.1,A,-0.14)); body.push(box(1.0,0.03,0.2,0,0.9,2.2,K));
@@ -1234,12 +1235,15 @@ function wheelGeo(rear,cmp){ const k=(rear?'r':'f')+cmp; if(wheelCache[k]) retur
   const tyre=new THREE.LatheGeometry(prof,40); tyre.rotateZ(Math.PI/2);
   parts.push(cyl(R*0.56,Wd+0.02,0,0x8f949c)); parts.push(cyl(R*0.5,Wd+0.026,0,0x2c2f35));
   for(let k2=0;k2<5;k2++){ const an=k2*Math.PI*2/5; for(const sd of [1,-1]) parts.push({geo:new THREE.BoxGeometry(0.018,R*0.44,0.055),m:M4(sd*(Wd/2+0.022),Math.cos(an)*R*0.26,Math.sin(an)*R*0.26,an,0,0),color:0xc3c7cf}); }
-  parts.push(cyl(R*0.19,Wd+0.045,0,0x24262b));
+  for(const sd of [1,-1]){ parts.push({geo:new THREE.CircleGeometry(R*0.5,28),m:M4(sd*(Wd/2+0.034),0,0,0,sd*Math.PI/2,0),color:0x2b2e34}); parts.push({geo:new THREE.RingGeometry(R*0.5,R*0.56,28),m:M4(sd*(Wd/2+0.033),0,0,0,sd*Math.PI/2,0),color:0xb8bcc4}); } // aero wheel covers
+  parts.push(cyl(R*0.12,Wd+0.08,0,0x24262b));
   parts.push({geo:new THREE.RingGeometry(R*0.62,R*0.8,36),m:M4(Wd/2+0.004,0,0,0,Math.PI/2,0),color:side});
   parts.push({geo:new THREE.RingGeometry(R*0.62,R*0.8,36),m:M4(-Wd/2-0.004,0,0,0,-Math.PI/2,0),color:side});
   return (wheelCache[k]={tyre:tyre, rim:mergeParts(parts)}); }
 const MATS={}; function lam(vc){ const k=vc?'v':'p'; if(!MATS[k]) MATS[k]=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.78,metalness:0.06}); return MATS[k]; }
 function carMat(){ if(!MATS.car){ MATS.car=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:0.17,metalness:0.36,clearcoat:1.0,clearcoatRoughness:0.03,reflectivity:1.0,envMapIntensity:1.75}); } return MATS.car; }
+function tyreLetterMat(){ if(!MATS.tyreTxt) MATS.tyreTxt=new THREE.MeshStandardMaterial({map:tyreText(),transparent:true,alphaTest:0.1,roughness:0.7,metalness:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}); return MATS.tyreTxt; }
+function flapMat(){ if(!MATS.flap) MATS.flap=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.42,metalness:0.08,envMapIntensity:0.55}); return MATS.flap; }
 function tyreMat(){ if(!MATS.tyre) MATS.tyre=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.82,metalness:0.2}); return MATS.tyre; }
 function tyreRubber(){ if(!MATS.rubber) MATS.rubber=new THREE.MeshStandardMaterial({color:0x0d0e11,roughness:0.7,metalness:0.32,envMapIntensity:0.9}); return MATS.rubber; }
 function rimMetal(){ if(!MATS.rim) MATS.rim=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.22,metalness:0.95,envMapIntensity:1.55}); return MATS.rim; }
@@ -1265,25 +1269,37 @@ function carDecals(team,num){ const key=team+'_'+num; let geo=decalCache[key]&&d
     const NUM=[0,0.5,0.25,1], NAME=[0,0,1,0.5];
     quad(0.2,0.2,[NUM[2],NUM[3],NUM[0],NUM[1]],M4(0,0.54,-1.6,-Math.PI/2-0.28,0,0));    // nose top, reads from the front
     for(const sx of [1,-1]){
-      quad(0.66,0.165,NAME,M4((0.5+0.296)*sx,0.385,0.2,0,sx*Math.PI/2,0));                   // sidepod
+      quad(0.6,0.15,NAME,M4(0.776*sx,0.435,0.1,0,sx*(Math.PI/2-0.11),0));                   // sidepod
       quad(0.5,0.125,NAME,M4(0.198*sx,0.73,0.72,0,sx*Math.PI/2,0));                          // engine cover
       quad(0.26,0.26,NUM,M4(0.0135*sx,0.93,1.45,0,sx*Math.PI/2,0));                          // shark fin
       quad(0.5,0.125,NAME,M4(0.522*sx,0.76,2.17,0,sx*Math.PI/2,0)); }                        // rear wing endplate
     geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); geo.setAttribute('normal',new THREE.Float32BufferAttribute(N,3)); geo.setAttribute('uv',new THREE.Float32BufferAttribute(U,2)); geo.setIndex(I);
     decalCache[key]={geo:geo,mat:mat}; }
   return new THREE.Mesh(geo,mat); }
+/* contact shadow under the car (2.4 x 6.0 m, centre z=-0.45, top of the canvas = front): dark floor, darker tyre patches, soft edges */
+function contactShadowCanvas(){ const c=mkCanvas(128,256), x=c.getContext('2d'); const P=(px,pz)=>[(px+1.2)*128/2.4,(pz+3.45)*256/6.0], S=(w,d)=>[w*128/2.4,d*256/6.0];
+  const rr=(cx,cz,w,d,a,r)=>{ const [X,Y]=P(cx-w/2,cz-d/2), [W,H]=S(w,d); x.fillStyle='rgba(0,0,0,'+a+')'; x.beginPath(); if(x.roundRect) x.roundRect(X,Y,W,H,r); else x.rect(X,Y,W,H); x.fill(); };
+  try{ x.filter='blur(7px)'; }catch(e){} rr(0,-0.1,1.95,4.7,0.5,14); rr(0,-2.7,1.4,0.9,0.32,10);
+  try{ x.filter='blur(3px)'; }catch(e){} rr(0,0,1.5,3.8,0.62,8); rr(0,-2.4,0.5,1.3,0.4,6);
+  try{ x.filter='blur(2px)'; }catch(e){} for(const sx of [1,-1]){ rr(0.82*sx,-1.96,0.42,0.6,0.9,5); rr(0.82*sx,1.64,0.56,0.64,0.92,5); }
+  try{ x.filter='none'; }catch(e){} return c; }
+/* tyre sidewall: white lettering round the coloured band, drawn on a square so RingGeometry's planar UVs map it */
+let tyreTextTex=null; function tyreText(){ if(tyreTextTex) return tyreTextTex; const c=mkCanvas(512,512), x=c.getContext('2d'); x.translate(256,256); x.fillStyle='#ffffff'; x.font='bold 40px Arial, sans-serif'; x.textAlign='center'; x.textBaseline='middle';
+  const word='F1 SIM', rad=256*0.84, span=0.62; for(const base of [0,Math.PI]){ for(let i=0;i<word.length;i++){ const a=base-span/2+span*i/(word.length-1); x.save(); x.rotate(a); x.translate(0,-rad); x.fillText(word[i],0,0); x.restore(); } }
+  tyreTextTex=new THREE.CanvasTexture(c); tyreTextTex.encoding=THREE.sRGBEncoding; tyreTextTex.anisotropy=4; return tyreTextTex; }
 function makeCar(team,compound,ghost,num){
   const g=buildCarGeo(team), grp=new THREE.Group(); let mat=carMat();
   if(ghost){ mat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.34,depthWrite:false}); }
   const body=new THREE.Mesh(g.full,mat), fbody=new THREE.Mesh(g.front,mat); fbody.visible=false; body.castShadow=!ghost; fbody.castShadow=!ghost; grp.add(body); grp.add(fbody);
-  const cfb=new THREE.Mesh(g.cf,ghost?mat:carbonMat()); cfb.castShadow=!ghost; grp.add(cfb); const fwm=new THREE.Mesh(g.fw,mat); fwm.castShadow=!ghost; cfb.add(fwm); /* painted wing flaps ride with the carbon (front-wing damage moves both) */ const wmat=ghost?mat:tyreMat();
+  const cfb=new THREE.Mesh(g.cf,ghost?mat:carbonMat()); cfb.castShadow=!ghost; grp.add(cfb); const fwm=new THREE.Mesh(g.fw,ghost?mat:flapMat()); fwm.castShadow=!ghost; cfb.add(fwm); /* painted wing flaps ride with the carbon (front-wing damage moves both) */ const wmat=ghost?mat:tyreMat();
   const wheels=[]; const wf=wheelGeo(false,compound||'soft'), wr=wheelGeo(true,compound||'soft'); const pos=[[-0.82,0.34,-1.96,wf,true],[0.82,0.34,-1.96,wf,true],[-0.82,0.36,1.64,wr,false],[0.82,0.36,1.64,wr,false]];
   for(const p of pos){ const piv=new THREE.Group(); piv.position.set(p[0],p[1],p[2]); const m=new THREE.Mesh(p[3].tyre,ghost?wmat:tyreRubber()); m.castShadow=!ghost; piv.add(m);
+    if(!ghost){ const rr0=p[4]?0.34:0.36, ww0=p[4]?0.36:0.5; for(const sd of [1,-1]){ const tx=new THREE.Mesh(new THREE.RingGeometry(rr0*0.6,rr0*0.97,40),tyreLetterMat()); tx.position.x=sd*(ww0/2+0.007); tx.rotation.y=sd*Math.PI/2; m.add(tx); } }
     const rim=new THREE.Mesh(p[3].rim,ghost?wmat:rimMetal()); rim.castShadow=!ghost; piv.add(rim);
     const rr=p[4]?0.34:0.36, ww=p[4]?0.36:0.5; const disc=new THREE.Mesh(new THREE.CircleGeometry(rr*0.66,20),new THREE.MeshBasicMaterial({color:0x8a8d94,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide})); disc.rotation.y=Math.PI/2; disc.position.x=Math.sign(p[0])*(ww/2+0.04); piv.add(disc); grp.add(piv); wheels.push({piv:piv,mesh:m,rim:rim,front:p[4],disc:disc}); }
   // brake light + blob shadow
   const bl=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.07,0.04),new THREE.MeshBasicMaterial({color:0x330000})); bl.position.set(0,0.62,2.35); grp.add(bl);
-  let blob=null; if(!ghost){ blob=new THREE.Mesh(new THREE.PlaneGeometry(2.6,5.8),new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})); blob.rotation.x=-Math.PI/2; blob.position.y=0.03; grp.add(blob); }
+  let blob=null; if(!ghost){ blob=new THREE.Mesh(new THREE.PlaneGeometry(2.4,6.0),new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-6})); blob.rotation.x=-Math.PI/2; blob.position.set(0,0.07,-0.45); grp.add(blob); }
   let dec=null; if(!ghost){ try{ dec=carDecals(team,num||(2*team+1)); dec.renderOrder=2; grp.add(dec); }catch(e){ dec=null; } }
   toLinear(grp); scene.add(grp); const rec={cmp:compound,grp:grp,body:body,fbody:fbody,cfb:cfb,wheels:wheels,bl:bl,blob:blob,dec:dec,spin:0,team:team,openFn:g.openFn}; wheels.forEach(w=>{ w.by=w.piv.position.y; }); if(!ghost&&ASSET.attach) ASSET.attach(rec); return rec;
 }
@@ -3033,7 +3049,7 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   const o0=carObjs[0]; const ay=CLAMP(H.ay,-45,45), ax=CLAMP(H.ax,-30,30);
   H.spinV=(H.spinV||0)-(Math.max(0,H.u)/0.35)*dt; const kb=H.surf==='kerb'?Math.sin(R.t*70)*0.012:0;
   ey=H.elev||0; const hw2=T.width/2+1.4, bH=T.bank?-Math.tan(bankAt(T,H.s||0))*CLAMP(H.d||0,-hw2,hw2):0; H.bankH=bH; o0.u=H.u; setCarCompound(o0,H.compound); carDamageVis(o0,H.wingDmg,H.punct); placeCar(o0,H.x,H.z,H.psi,H.steer,H.spinV,H.brk,kb+ey+bH+0.07*stopJack(H.servicing&&H.stop),ax*0.0016+Math.atan(H.slopeV||0)*0.9,ay*0.0011-(H.bank||0));
-  if(o0.blob) o0.blob.position.y=0.09-kb;
+  if(o0.blob) o0.blob.position.y=0.07-kb;
   // AI visuals
   updatePitCrew(R,T,dt);
   for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; o.grp.visible=!A.out; if(A.out) continue; setCarCompound(o,A.compound); carDamageVis(o,A.wingDmg,A.punct); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s)+(A.pitState===3?0.07*stopJack(A.stop):0)-(T.bank?Math.tan(bankAt(T,A.s))*CLAMP(A.d,-T.width/2-1.4,T.width/2+1.4):0),Math.atan(slopeAt(T,A.s))*0.9,-bankAt(T,A.s)); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
