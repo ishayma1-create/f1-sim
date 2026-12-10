@@ -143,6 +143,21 @@ body.cp #dash{bottom:40px;left:auto;right:10px;transform:scale(.72);transform-or
 .tlay{position:relative;height:150px;border-radius:12px;background:#1a1d26;border:1px solid #2a2f3b;margin:8px 0;overflow:hidden}
 .tlay div{position:absolute;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;border:2px solid rgba(255,255,255,.35)}
 .gvid{width:100%;border-radius:12px;margin-top:8px;background:#000}
+#introOv{display:none;position:fixed;inset:0;z-index:40;pointer-events:none;font-family:system-ui,Arial,sans-serif;color:#fff}
+#introOv .itop{position:absolute;top:18px;inset-inline-start:18px;display:flex;flex-direction:column;gap:2px;padding:10px 16px;background:linear-gradient(90deg,rgba(10,12,18,.85),rgba(10,12,18,.55));border-inline-start:4px solid #e8002d;border-radius:6px;max-width:70vw}
+#introOv .ilive{font:800 11px system-ui;color:#ff4d5e;letter-spacing:1px}
+#introOv .ittl{font:900 clamp(18px,3.4vw,30px)/1.1 system-ui;text-transform:uppercase;letter-spacing:.5px}
+#introOv .isub{font:600 13px system-ui;color:#c9d3dd}
+#introOv .icap{position:absolute;bottom:128px;inset-inline-start:18px;padding:6px 14px;background:#e8002d;font:800 clamp(14px,2.4vw,20px) system-ui;border-radius:4px;opacity:0;transform:translateX(-20px)}
+#introOv .icap.in{animation:icapIn .5s ease forwards}
+@keyframes icapIn{to{opacity:1;transform:none}}
+#introOv .isubt{position:absolute;bottom:52px;left:50%;transform:translateX(-50%);width:min(860px,90vw);text-align:center;font:600 clamp(14px,2.1vw,19px)/1.45 system-ui;padding:8px 14px;background:rgba(0,0,0,.6);border-radius:8px;text-shadow:0 1px 2px #000}
+#introOv .ibtns{position:absolute;top:18px;inset-inline-end:18px;display:flex;gap:8px;pointer-events:auto}
+#introOv button{pointer-events:auto;font:800 15px system-ui;padding:10px 18px;border-radius:22px;border:0;background:#fff;color:#111;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#introOv button.ghost{background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.4);font-weight:600}
+#introOv .ibar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.15)}
+#introOv .ibar i{display:block;height:100%;width:0;background:#e8002d;transition:width .2s linear}
+@media (max-width:600px){#introOv .itop{top:60px}#introOv .ibtns{top:auto;bottom:140px;inset-inline-end:12px}#introOv .icap{bottom:180px}}
 </style></head><body>
 <canvas id="gl"></canvas>
 <div id="hud">
@@ -3092,7 +3107,7 @@ function buildMenu(){
   h+='<div class="scr" data-s="set"><h2>⚙️ הגדרות</h2><p class="lead">נשמרות לפעם הבאה. חוזרים לתפריט עם "חזרה".</p><div class="sec">איך נוהגים?</div><div class="pcards" id="cCtrl">'+CTRL_PRESETS.map(p=>'<div class="pcard'+(ctrlNow()===p[0]?' sel':'')+'" data-v="'+p[0]+'"><b>'+p[1]+'</b><span>'+p[2]+'</span></div>').join('')+'</div>';
   h+='<div class="sec">רמת עזרים</div><div class="pcards" id="cAssist">'+ASSIST_PRESETS.map(p=>'<div class="pcard'+(assistNow()===p[0]?' sel':'')+'" data-v="'+p[0]+'"><b>'+p[1]+'</b><span>'+p[2]+'</span></div>').join('')+'</div>';
   h+='<div class="sec">כל עזר בנפרד</div><div class="chips optchips" id="cOpt">'+[['abs','ABS'],['tc','בקרת אחיזה'],['brakeAssist','בלימה אוטומטית'],['steerAssist','סיוע היגוי + נזק מופחת'],['auto','תיבה אוטומטית'],['line','קו עזר (L)'],['eng','מהנדס קולי (H)'],['haptics','📳 רטט (נייד / שלט)']].map(x=>'<div class="chip'+(CFG[x[0]]?' sel':'')+'" data-v="'+x[0]+'">'+x[1]+'</div>').join('')+'</div><div class="chips" style="margin-top:6px"><div class="chip" id="hapTest">📳 בדוק רטט</div><span id="hapStat" style="align-self:center;color:#9aa;font-size:13px"></span></div>';
-  h+='<div class="sec">מהנדס המירוץ</div>'+'<div class="chips" id="cVoice" style="margin-top:6px"><div class="chip" data-a="test">🔊 בדוק קול מהנדס</div><div class="chip" data-a="lang">🌐 Engineer: '+(CFG.engLang==='he'?'עברית':'English')+'</div><div class="chip" data-a="key">🔑 קול אנושי (ElevenLabs)</div></div>';
+  h+='<div class="sec">מהנדס המירוץ</div>'+'<div class="chips" id="cVoice" style="margin-top:6px"><div class="chip" data-a="test">🔊 בדוק קול מהנדס</div><div class="chip" data-a="lang">🌐 Engineer: '+(CFG.engLang==='he'?'עברית':'English')+'</div><div class="chip" data-a="key">🔑 קול אנושי (ElevenLabs)</div><div class="chip'+(CFG.intro!==false?' sel':'')+'" data-a="intro">🎬 פתיח שדר + רחפן: '+(CFG.intro!==false?'פועל':'כבוי')+'</div></div>';
   { const sS=Math.min(1.6,Math.max(0.4,+CFG.steerSens||1));
     h+='<div class="sec">רגישות הגה (שלט / גויסטיק)</div><div style="display:flex;align-items:center;gap:10px;margin:2px 0 6px"><span style="color:#9aa;font-size:12px">עדין</span><input id="cSens" type="range" min="0.4" max="1.6" step="0.05" value="'+sS+'" style="flex:1;accent-color:#e10600;height:24px;cursor:pointer"><span style="color:#9aa;font-size:12px">חד</span><span id="cSensV" style="min-width:48px;text-align:center;color:#e8ebf0;font-variant-numeric:tabular-nums">'+sS.toFixed(2)+'×</span></div>'; }
   { const fv=+CFG.cpFov||0; h+='<div class="sec">שדה ראייה בקוקפיט (FOV)</div><div style="display:flex;align-items:center;gap:10px;margin:2px 0 6px"><span style="color:#9aa;font-size:12px">צר</span><input id="cFov" type="range" min="40" max="90" step="1" value="'+(fv||58)+'" style="flex:1;accent-color:#e10600;height:24px;cursor:pointer"><span style="color:#9aa;font-size:12px">רחב</span><span id="cFovV" style="min-width:64px;text-align:center;color:#e8ebf0;font-variant-numeric:tabular-nums">'+(fv?fv+'°':'אוטו׳')+'</span><div class="chip" id="cFovAuto" style="padding:4px 10px">אוטו׳</div></div>'; }
@@ -3110,7 +3125,7 @@ function buildMenu(){
   bind('gTracks',t=>{ CFG.track=t.dataset.k; },1); bind('cMode',t=>{ CFG.mode=t.dataset.v; setTimeout(rebuildRace,0); },1); bind('cTeam',t=>{ CFG.team=+t.dataset.v; },1); bind('cTyre',t=>{ CFG.compound=t.dataset.v; },1);
   bind('cWx',t=>{ CFG.weather=t.dataset.v; }); bind('cTod',t=>{ CFG.tod=t.dataset.v; }); bind('cSeason',t=>{ CFG.season=t.dataset.v; }); bind('cLaps',t=>{ CFG.laps=+t.dataset.v; }); bind('cGrid',t=>{ CFG.gridPos=+t.dataset.v; });
   bind('cDiff',t=>{ CFG.difficulty=t.dataset.v; }); bind('cInc',t=>{ CFG.incidents=t.dataset.v; }); bind('cTiltZ',t=>{ CFG.tiltZero=t.dataset.v; }); bind('cWear',t=>{ CFG.wearScale=+t.dataset.v; }); bind('cQual',t=>{ CFG.quality=t.dataset.v; });
-  $('cVoice').addEventListener('click',e=>{ const x=e.target.closest('[data-a]'); if(!x) return; ENG.unlock(); if(x.dataset.a==='lang'){ CFG.engLang=CFG.engLang==='he'?'en':'he'; saveCfg(); x.textContent='🌐 Engineer: '+(CFG.engLang==='he'?'עברית':'English'); ENG.pickVoices(); ENG.say(CFG.engLang==='he'?'עברו לעברית.':'Switching to English. Radio check, can you hear me?',3); } else if(x.dataset.a==='test'){ ENG.pickVoices(); ENG.say(CFG.engLang==='he'?'בדיקת רדיו. כאן המהנדס שלך, אתה שומע אותי?':'Radio check. This is your race engineer, can you hear me?',3); } else ENG.setKey(); });
+  $('cVoice').addEventListener('click',e=>{ const x=e.target.closest('[data-a]'); if(!x) return; ENG.unlock(); if(x.dataset.a==='lang'){ CFG.engLang=CFG.engLang==='he'?'en':'he'; saveCfg(); x.textContent='🌐 Engineer: '+(CFG.engLang==='he'?'עברית':'English'); ENG.pickVoices(); ENG.say(CFG.engLang==='he'?'עברו לעברית.':'Switching to English. Radio check, can you hear me?',3); } else if(x.dataset.a==='intro'){ CFG.intro=CFG.intro===false; saveCfg(); x.classList.toggle('sel',CFG.intro!==false); x.textContent='🎬 פתיח שדר + רחפן: '+(CFG.intro!==false?'פועל':'כבוי'); } else if(x.dataset.a==='test'){ ENG.pickVoices(); ENG.say(CFG.engLang==='he'?'בדיקת רדיו. כאן המהנדס שלך, אתה שומע אותי?':'Radio check. This is your race engineer, can you hear me?',3); } else ENG.setKey(); });
   m.querySelectorAll('.optchips').forEach(el=>el.addEventListener('click',e=>{ const t=e.target.closest('[data-v]'); if(!t) return; const k=t.dataset.v; CFG[k]=!CFG[k]; t.classList.toggle('sel',CFG[k]); saveCfg(); const a=$('cAssist'); if(a) a.querySelectorAll('.pcard').forEach(x=>x.classList.toggle('sel',x.dataset.v===assistNow())); }));
   $('cFov').addEventListener('input',e=>{ CFG.cpFov=+e.target.value; $('cFovV').textContent=CFG.cpFov+'°'; saveCfg(); }); $('cFovAuto').addEventListener('click',()=>{ CFG.cpFov=0; $('cFovV').textContent='אוטו׳'; saveCfg(); });
   $('cSens').addEventListener('input',e=>{ CFG.steerSens=+e.target.value; const v=$('cSensV'); if(v) v.textContent=CFG.steerSens.toFixed(2)+'×'; saveCfg(); });
@@ -3150,6 +3165,130 @@ function renderGuide(){ const S=guideSlides(), n=S.length, sl=S[guideI];
   $('gSkip').onclick=closeGuide; $('gNext').onclick=()=>{ if(guideI<n-1){ guideI++; renderGuide(); } else closeGuide(); }; if($('gPrev')) $('gPrev').onclick=()=>{ guideI--; renderGuide(); }; }
 window.addEventListener('keydown',e=>{ const g=$('guide'); if(!g||g.style.display!=='flex') return; if(e.code==='Escape'){ closeGuide(); e.stopPropagation(); } else if(e.code==='ArrowLeft'){ const n=guideSlides().length; if(guideI<n-1){ guideI++; renderGuide(); } } else if(e.code==='ArrowRight'&&guideI>0){ guideI--; renderGuide(); } },true);
 function showMenu(){ running=false; paused=false; try{ HAP.stop(); }catch(e){} QU=null; GRID_ORDER=null; $('hud').style.display='none'; $('pause').style.display='none'; $('redov').style.display='none'; $('results').style.display='none'; $('touch').style.display='none'; $('menu').style.display='flex'; if(AUD.ctx) AUD.ctx.suspend(); buildMenu(); }
+// ---------- track intro: TV-style commentator + drone flyover before quali / race (skippable) ----------
+const TRACK_INFO={
+  melbourne:{t:14,f:[[.07,'פנייה 1','Turn 1'],[.21,'פנייה 3','Turn 3'],[.36,'פניות 6-7','Turns 6 and 7'],[.79,'פניות 11-12','Turns 11 and 12']],
+    he:'מעגל עירוני-למחצה סביב אגם אלברט פארק. אספלט חלק, קירות קרובים ומעט מקום לטעויות.',en:'A semi-street circuit around Albert Park lake. Smooth asphalt, close walls and little room for error.'},
+  shanghai:{t:16,f:[[.11,'השבלול, פניות 1-3','the snail, turns 1 to 3'],[.26,'פנייה 6','Turn 6'],[.40,'פניות 7-8','Turns 7 and 8'],[.54,'פניות 11-13','Turns 11 to 13'],[.85,'סיכת השיער של פנייה 14','the turn 14 hairpin']],
+    he:'מעגל שתוכנן בצורת התו הסיני שאנג. הישורת האחורית, יותר מקילומטר, היא מהארוכות בלוח השנה.',en:'Designed in the shape of the Chinese character shang. The back straight, over a kilometre long, is one of the longest of the year.'},
+  suzuka:{t:18,f:[[.12,'הפנייה הראשונה','the First Curve'],[.18,'עיקולי ה-S','the S Curves'],[.37,'דגנר','Degner'],[.47,'סיכת השיער','the Hairpin'],[.65,'ספון','Spoon'],[.85,'130R','one-thirty R'],[.90,'שיקיין קסיו','the Casio chicane']],
+    he:'מסלול בצורת שמונה עם גשר מעל עצמו. אחד המסלולים האהובים על הנהגים, טכני ומהיר מאוד.',en:'A figure-of-eight with a bridge over itself. A driver favourite: technical and very fast.'},
+  bahrain:{t:15,f:[[.10,'פנייה 1','Turn 1'],[.25,'פנייה 4','Turn 4'],[.39,'פנייה 8','Turn 8'],[.47,'פנייה 10','Turn 10'],[.88,'פנייה 14','Turn 14']],
+    he:'מעגל מדברי עם אספלט שוחק. הבלימות הכבדות והחום שוחקים צמיגים ובלמים.',en:'A desert circuit with abrasive asphalt. Heavy braking and heat are hard on tyres and brakes.'},
+  jeddah:{t:27,f:[[.08,'פניות 1-2','Turns 1 and 2'],[.38,'הפנייה המוטה 13','the banked turn 13'],[.73,'הקטע המהיר לאורך הים','the fast seafront section'],[.90,'פנייה 27','Turn 27']],
+    he:'מעגל הרחוב המהיר בעולם, על שפת הים האדום. קירות צמודים ומהירות ממוצעת מעל 250 קמ״ש.',en:'The fastest street circuit in the world, on the Red Sea shore. Tight walls and an average speed above 250 km/h.'},
+  miami:{t:19,f:[[.06,'פנייה 1','Turn 1'],[.57,'פנייה 11','Turn 11'],[.63,'שיקיין 14-15','the turns 14 and 15 chicane'],[.89,'פנייה 17','Turn 17']],
+    he:'מעגל סביב אצטדיון הארד רוק. שילוב של ישורות ארוכות וקטע איטי וצר מתחת לגשר.',en:'A circuit around Hard Rock Stadium. Long straights plus a slow, tight section under the overpass.'},
+  montreal:{t:14,f:[[.06,'הסנה S','the Senna S'],[.17,'פניות 3-4','Turns 3 and 4'],[.62,'ל׳אפינגל, סיכת השיער','L\'Epingle hairpin'],[.90,'שיקיין קיר האלופים','the Wall of Champions chicane']],
+    he:'מעגל על אי באמצע נהר סנט לורנס. ישורות ושיקיינים: בלימות חזקות וטיפוס מעל המדרכות.',en:'A circuit on an island in the Saint Lawrence river. Straights and chicanes: hard braking and riding the kerbs.'},
+  monaco:{t:19,f:[[.07,'סנט דבוט','Sainte Devote'],[.27,'קזינו','Casino'],[.38,'סיכת השיער של המלון','the Grand Hotel hairpin'],[.64,'השיקיין החדש','the Nouvelle Chicane'],[.78,'הבריכה','Piscine'],[.88,'רסקס','Rascasse']],
+    he:'המירוץ היוקרתי בעולם, ברחובות מונטה קרלו. הצר והאיטי בלוח השנה: עקיפה כמעט בלתי אפשרית, הדירוג הוא הכול.',en:'The most prestigious race in the world, through the streets of Monte Carlo. Narrow and slow: overtaking is almost impossible, qualifying is everything.'},
+  barcelona:{t:14,f:[[.15,'פנייה 1','Turn 1, Elf'],[.59,'קמפסה','Campsa'],[.72,'לה קאישה','La Caixa'],[.80,'בנק סבאדל','Banc Sabadell'],[.90,'הפנייה האחרונה','the final corner']],
+    he:'המסלול שכל הקבוצות מכירות מהמבחנים. פניות מהירות ארוכות בודקות את האווירודינמיקה.',en:'The track every team knows from testing. Long fast corners test the aerodynamics.'},
+  spielberg:{t:10,f:[[.08,'פניית ניקי לאודה','Niki Lauda corner'],[.30,'רמוס','Remus'],[.49,'שלוסגולד','Schlossgold'],[.61,'וירת','Wurth'],[.85,'פניית רינדט','Rindt'],[.90,'רד בול מובייל','Red Bull Mobile']],
+    he:'מעגל קצר בהרי שטיריה, עם טיפוסים וירידות חדות. הקפה של קצת יותר משישים וחמש שניות.',en:'A short circuit in the Styrian hills, with steep climbs and drops. A lap of just over sixty-five seconds.'},
+  silverstone:{t:18,f:[[.17,'וילג׳ והלופ','Village and the Loop'],[.39,'ברוקלנדס','Brooklands'],[.41,'לופילד','Luffield'],[.58,'מגוטס ובקטס','Maggotts and Becketts'],[.76,'סטואו','Stowe'],[.89,'וייל וקלאב','Vale and Club']],
+    he:'בית הפורמולה 1, כאן נערך המירוץ הראשון ב-1950. מהיר, פתוח לרוח, עם רצף מגוטס-בקטס המפורסם.',en:'The home of Formula 1, where the first race was held in 1950. Fast and windswept, with the famous Maggotts-Becketts sequence.'},
+  spa:{t:19,f:[[.05,'לה סורס','La Source'],[.115,'או רוז׳ ורדיון','Eau Rouge and Raidillon'],[.34,'לה קומב','Les Combes'],[.43,'בריסל','Bruxelles'],[.46,'פואון','Pouhon'],[.95,'הבאס סטופ','the Bus Stop chicane']],
+    he:'הארוך בלוח השנה, ביערות הארדנים. מזג האוויר יכול להיות שונה בין שני קצוות המסלול.',en:'The longest track of the year, in the Ardennes forest. The weather can differ from one end of the lap to the other.'},
+  hungaroring:{t:14,f:[[.13,'פנייה 1','Turn 1'],[.40,'פנייה 4','Turn 4'],[.53,'שיקיין 6-7','the turns 6 and 7 chicane'],[.69,'פנייה 11','Turn 11'],[.92,'פנייה 14','Turn 14']],
+    he:'מסלול מפותל ואיטי שמזכיר קרטינג גדול. קשה מאוד לעקוף, ולכן הדירוג קריטי.',en:'A twisty, slow track, like a big kart circuit. Very hard to overtake, so qualifying is critical.'},
+  zandvoort:{t:14,f:[[.08,'טרזן','Tarzanbocht'],[.15,'הוגנהולץ המוטה','the banked Hugenholtzbocht'],[.37,'שייבלאק','Scheivlak'],[.71,'שיקיין הנס ארנסט','the Hans Ernst chicane'],[.82,'ארי לוינדייק המוטה','the banked Arie Luyendykbocht']],
+    he:'מעגל בין דיונות החול של צפון הולנד, עם שתי פניות מוטות תלולות. צר וקשה לעקיפה.',en:'A circuit in the North Sea dunes with two steeply banked corners. Narrow and hard to pass on.'},
+  monza:{t:11,f:[[.17,'וריאנטה דל רטיפילו','Variante del Rettifilo'],[.38,'רוג׳ה','Roggia'],[.51,'לזמו','Lesmo'],[.69,'אסקרי','Ascari'],[.90,'פרבוליקה','Parabolica']],
+    he:'מקדש המהירות. כנף נמוכה, ישורות ארוכות, ומהירות שיא של יותר מ-340 קמ״ש.',en:'The temple of speed. Low downforce, long straights and top speeds above 340 km/h.'},
+  baku:{t:20,f:[[.04,'פנייה 1','Turn 1'],[.27,'פנייה 4','Turn 4'],[.47,'קטע הטירה','the castle section'],[.67,'פנייה 15','Turn 15'],[.77,'פנייה 16','Turn 16']],
+    he:'מעגל רחוב בעיר העתיקה של באקו. מעבר צר של שבעה וחצי מטרים ליד הטירה, וישורת של שני קילומטרים.',en:'A street circuit through Baku old town. A seven and a half metre squeeze past the castle, and a two kilometre straight.'},
+  singapore:{t:19,f:[[.06,'פנייה 1','Turn 1'],[.34,'פנייה 7','Turn 7'],[.59,'סיכת השיער של פנייה 13','the turn 13 hairpin'],[.70,'פנייה 14','Turn 14'],[.93,'הפניות האחרונות','the final corners']],
+    he:'מירוץ הלילה. חם ולח, קירות בכל מקום וכמעט שתי שעות של נהיגה. רכב הבטיחות מופיע כאן כמעט תמיד.',en:'The night race. Hot and humid, walls everywhere and nearly two hours of driving. The safety car almost always comes out here.'},
+  cota:{t:20,f:[[.06,'פנייה 1 בראש הגבעה','Turn 1 at the top of the hill'],[.19,'רצף ה-S','the Esses'],[.42,'פנייה 11','Turn 11'],[.63,'פנייה 12','Turn 12'],[.77,'פניות 16-18','Turns 16 to 18'],[.92,'פנייה 20','Turn 20']],
+    he:'מעגל אמריקה באוסטין, טקסס. טיפוס תלול לפנייה הראשונה ושילוב של פניות שמזכירות מסלולים אחרים.',en:'Circuit of the Americas in Austin, Texas. A steep climb to turn one and corners inspired by other great tracks.'},
+  mexico:{t:17,f:[[.25,'פנייה 1','Turn 1'],[.45,'פנייה 4','Turn 4'],[.63,'רצף ה-S','the Esses'],[.86,'אצטדיון פורו סול','the Foro Sol stadium'],[.91,'פרלטדה','Peraltada']],
+    he:'בגובה 2,200 מטר. האוויר הדליל מפחית כוח מטה וקירור, אבל גם גרר: מהירות שיא גבוהה מאוד.',en:'At 2,200 metres altitude. The thin air cuts downforce and cooling, but also drag: very high top speed.'},
+  interlagos:{t:15,f:[[.08,'הסנה S','the S do Senna'],[.32,'דסידה דו לאגו','Descida do Lago'],[.46,'פרדורה','Ferradura'],[.64,'ביקו דה פאטו','Bico de Pato'],[.75,'ז׳ונסאו','Juncao']],
+    he:'מסלול נגד כיוון השעון בסאו פאולו, עם הרבה עליות וירידות. ידוע במירוצים דרמטיים ובגשם פתאומי.',en:'An anti-clockwise track in Sao Paulo with lots of elevation change. Famous for dramatic races and sudden rain.'},
+  lasvegas:{t:17,f:[[.04,'פנייה 1','Turn 1'],[.25,'פנייה 5','Turn 5'],[.35,'קטע הספירה','the Sphere section'],[.51,'פנייה 12','Turn 12'],[.82,'פנייה 14 בסוף הסטריפ','Turn 14 at the end of the Strip']],
+    he:'מירוץ לילה על הסטריפ של לאס וגאס. קר בלילה, אחיזה נמוכה וישורת ארוכה מאוד.',en:'A night race on the Las Vegas Strip. Cold nights, low grip and a very long straight.'},
+  lusail:{t:16,f:[[.10,'פנייה 1','Turn 1'],[.37,'פנייה 6','Turn 6'],[.55,'פנייה 10','Turn 10'],[.66,'פניות 12-14','Turns 12 to 14'],[.89,'פנייה 16','Turn 16']],
+    he:'מעגל אופנועים במדבר קטאר. זורם ומהיר, עם רצף ארוך של פניות מהירות שמעמיס מאוד על הצמיגים.',en:'A motorcycle circuit in the Qatari desert. Flowing and fast, with a long run of quick corners that punishes the tyres.'},
+  yasmarina:{t:16,f:[[.08,'פנייה 1','Turn 1'],[.21,'סיכת השיער של פנייה 5','the turn 5 hairpin'],[.66,'קטע המלון','the hotel section'],[.88,'הפניות האחרונות','the final corners']],
+    he:'סיום העונה באבו דאבי. המירוץ מתחיל בשקיעה ונגמר בחושך, והמסלול עובר מתחת למלון.',en:'The season finale in Abu Dhabi. It starts at sunset and ends in the dark, and the track runs under the hotel.'}
+};
+const TRACK_HE={melbourne:'מלבורן',shanghai:'שנגחאי',suzuka:'סוזוקה',bahrain:'בחריין',jeddah:'ג׳דה',miami:'מיאמי',montreal:'מונטריאול',monaco:'מונקו',barcelona:'ברצלונה',spielberg:'שפילברג',silverstone:'סילברסטון',spa:'ספא',hungaroring:'הונגרורינג',zandvoort:'זנדוורט',monza:'מונצה',baku:'באקו',singapore:'סינגפור',cota:'אוסטין',mexico:'מקסיקו סיטי',interlagos:'אינטרלגוס',lasvegas:'לאס וגאס',lusail:'לוסייל',yasmarina:'יאס מרינה'};
+const INTRO={on:false};
+function introGear(v){ const k=v*3.6; return k<85?2:k<115?3:k<150?4:k<190?5:k<230?6:k<270?7:8; }
+function introShots(R){ const T=R.T, Lt=R.Lt, info=TRACK_INFO[T.key]||{t:0,f:[]}, P=buildProfile(aiTrack(T),2.34,1), N=P.length, ds=Lt/N, he=ENG.isHe();
+  const at=s=>P[((Math.round(s/ds)%N)+N)%N];
+  let fs=info.f.slice(); if(fs.length>5){ const pick=[]; for(let i=0;i<5;i++) pick.push(fs[Math.round(i*(fs.length-1)/4)]); fs=pick; }
+  return fs.map(f=>{ let sc=f[0]*Lt, vmin=1e9, smin=sc; for(let d=-60;d<=60;d+=ds){ const v=at(sc+d); if(v<vmin){ vmin=v; smin=sc+d; } }
+    let vin=0; for(let d=0;d<=300;d+=ds) vin=Math.max(vin,at(smin-d)); const kIn=Math.round(vin*3.6), kMin=Math.round(vmin*3.6), g=introGear(vmin), nm=he?f[1]:(f[2]||f[1]);
+    const flat=vmin>vin*0.88; const nmC=nm.charAt(0).toUpperCase()+nm.slice(1);
+    const txt=flat?(he?nmC+'. כמעט בגז מלא, בסביבות '+kMin+' קמ״ש בהילוך '+g+'.':nmC+'. Almost flat out, around '+kMin+' kilometres per hour in '+g+'th gear.')
+      :(he?nmC+'. בלימה מ-'+kIn+' ל-'+kMin+' קמ״ש, הילוך '+g+'.':nmC+'. Braking from '+kIn+' down to '+kMin+' kilometres per hour, gear '+g+'.');
+    return {s:smin,name:nm,txt:txt,cap:he?nmC+' · \u2066'+(flat?kMin:kIn+'→'+kMin)+'\u2069 קמ״ש · הילוך '+g:nmC+' · '+(flat?kMin:kIn+'→'+kMin)+' km/h · gear '+g}; }); }
+function introScript(R){ const T=R.T, he=ENG.isHe(), info=TRACK_INFO[T.key]||{t:0}, km=(R.Lt/1000).toFixed(3), quali=R.mode==='quali', laps=R.totalLaps;
+  const cc=(CIRCUITS[T.key]||{}).country||'', nm=he?(TRACK_HE[T.key]||T.name):T.name, wx=T.wx||{}, wet=wx.wet||0, nDrs=(T.drs||[]).length;
+  const segs=[];
+  const open=quali?(he?'שלום וברוכים הבאים לדירוג ב'+nm+(cc&&cc!==nm?', '+cc:'')+'.':'Hello and welcome to qualifying at '+T.name+'.')
+                  :(he?'שלום וברוכים הבאים למירוץ ב'+nm+(cc&&cc!==nm?', '+cc:'')+'.':'Hello and welcome to the race at '+T.name+'.');
+  const facts=he?'אורך ההקפה '+km+' קילומטר'+(info.t?', עם '+info.t+' פניות':'')+(quali?'.':', ולפנינו '+laps+' הקפות.')
+                :'The lap is '+km+' kilometres'+(info.t?' with '+info.t+' corners':'')+(quali?'.':', and we have '+laps+' laps ahead.');
+  segs.push({k:'over',min:7,txt:open+' '+facts+' '+(he?(info.he||''):(info.en||'')),cap:T.name});
+  introShots(R).forEach(sh=>segs.push({k:'corner',s:sh.s,min:6,txt:sh.txt,cap:sh.cap}));
+  const rainNow=(wx.rainMm||0)>0.1; const wtxt=(rainNow&&wet<=0.12)?(he?'מתחיל לטפטף, המסלול עלול להירטב.':'Light rain is starting to fall, the track may get wet.'):wet>0.5?(he?'המסלול רטוב, צמיגי גשם יהיו חובה.':'The track is wet, full wets will be needed.'):wet>0.12?(he?'המסלול לח, תשומת לב לאחיזה.':'The track is damp, grip will be tricky.'):(he?'המסלול יבש.':'The track is dry.');
+  const drs=nDrs?(he?(nDrs===1?'יש אזור DRS אחד.':'יש '+nDrs+' אזורי DRS.'):(nDrs===1?'There is one DRS zone.':'There are '+nDrs+' DRS zones.')):'';
+  const fin=quali?(he?wtxt+' בדירוג שלושה שלבים: אחרי Q1 ו-Q2 יוצאים חמשת האיטיים, ועשרת המהירים נלחמים ב-Q3 על הפול. בהצלחה!':wtxt+' Qualifying has three parts: the slowest five drop out after Q1 and Q2, and the top ten fight for pole in Q3. Good luck!')
+                 :(he?wtxt+' '+drs+' אתה מזנק מהמקום ה-'+(CFG.gridPos||'')+'. האורות עומדים להידלק, בהצלחה!':wtxt+' '+drs+' You start from P'+(CFG.gridPos||'')+'. The lights are about to come on, good luck!');
+  segs.push({k:'grid',min:6,txt:fin,cap:quali?'Q'+(QU&&QU.round||1):(he?'הזינוק':'The start')});
+  return segs; }
+INTRO.chunks=function(t){ const out=[]; const parts=t.split(/(?<=[.!?])\s+/); let cur=''; for(const p of parts){ if((cur+' '+p).trim().length>180&&cur){ out.push(cur.trim()); cur=p; } else cur=(cur+' '+p); } if(cur.trim()) out.push(cur.trim()); return out; };
+INTRO.speak=function(text,done){ const id=++INTRO.sid, ch=INTRO.chunks(text); let i=0;
+  const next=()=>{ if(id!==INTRO.sid||!INTRO.on) return; if(i>=ch.length){ done(); return; } const c=ch[i++], it={txt:c,who:'E',pri:3,at:performance.now()};
+    const sys=()=>ENG.sysSpeak(it,next);
+    try{ if(CFG.engKey&&!ENG.keyBad) ENG.eleven(it,next,()=>{ if(!ENG.natural&&!CFG.engNoWeb&&!ENG.webBad) ENG.playUrl(ENG.googleUrl(c),1,next,sys); else sys(); });
+      else if(!ENG.natural&&!CFG.engNoWeb&&navigator.onLine!==false&&!ENG.webBad) ENG.playUrl(ENG.googleUrl(c),1,next,sys);
+      else if(window.speechSynthesis&&typeof SpeechSynthesisUtterance!=='undefined') sys();
+      else setTimeout(next,1500+c.length*60); }catch(e){ setTimeout(next,1500); } };
+  next(); };
+INTRO.shut=function(){ INTRO.sid=(INTRO.sid||0)+1; try{ speechSynthesis.cancel(); }catch(e){} try{ if(ENG.cur) ENG.cur.pause(); }catch(e){} };
+function introStart(R){ if(INTRO.on) return; INTRO.on=true; INTRO.sid=INTRO.sid||0; INTRO.R=R; INTRO.segs=introScript(R); INTRO.i=-1; INTRO.t=0; INTRO.total=0;
+  ENG.q.length=0; ENG.busy=false; try{ speechSynthesis.cancel(); }catch(e){}
+  const T=R.T, b=T.bbox||[-500,500,-500,500]; INTRO.cx=(b[0]+b[1])/2; INTRO.cz=(b[2]+b[3])/2; INTRO.size=Math.max(b[1]-b[0],b[3]-b[2]); INTRO.cy=elevAt(T,0); INTRO.fog=scene.fog?[scene.fog.near,scene.fog.far]:null;
+  let ov=$('introOv'); if(!ov){ ov=document.createElement('div'); ov.id='introOv'; document.body.appendChild(ov); }
+  const he=ENG.isHe();
+  ov.innerHTML='<div class="itop"><span class="ilive">● LIVE</span><span class="ittl">'+T.name+'</span><span class="isub">'+(he?((CIRCUITS[T.key]||{}).country||'')+' · '+(R.Lt/1000).toFixed(3)+' ק״מ · '+(R.mode==='race'?R.totalLaps+' הקפות':'דירוג'):(R.Lt/1000).toFixed(3)+' km · '+(R.mode==='race'?R.totalLaps+' laps':'Qualifying'))+'</span></div>'
+    +'<div class="icap" id="introCap"></div><div class="isubt" id="introSub"></div>'
+    +'<div class="ibtns"><button id="introSkip">'+(he?'דלג ⏭':'Skip ⏭')+'</button><button id="introNever" class="ghost">'+(he?'דלג תמיד':'Always skip')+'</button></div>'
+    +'<div class="ibar"><i id="introBar"></i></div>';
+  ov.style.display='block'; ov.style.direction=he?'rtl':'ltr';
+  $('introSkip').onclick=e=>{ e.stopPropagation(); introEnd(); };
+  $('introNever').onclick=e=>{ e.stopPropagation(); CFG.intro=false; saveCfg(); introEnd(); };
+  $('hud').style.display='none'; $('touch').style.visibility='hidden';
+  if(AUD.master&&AUD.ctx) AUD.master.gain.setTargetAtTime(0.12,AUD.ctx.currentTime,0.3);
+  introNext(); }
+function introNext(){ INTRO.i++; INTRO.t=0; INTRO.spoken=false; const sg=INTRO.segs[INTRO.i]; if(!sg){ introEnd(); return; }
+  if(sg.k==='grid'){ try{ const fresh=introScript(INTRO.R); Object.assign(sg,fresh[fresh.length-1]); }catch(e){} }   /* live weather may have arrived after the intro began */
+  const cap=$('introCap'), sub=$('introSub'); if(cap){ cap.textContent=sg.cap||''; cap.classList.remove('in'); void cap.offsetWidth; cap.classList.add('in'); } if(sub) sub.textContent=sg.txt;
+  const bar=$('introBar'); if(bar) bar.style.width=(100*(INTRO.i)/INTRO.segs.length)+'%';
+  INTRO.speak(sg.txt,()=>{ INTRO.spoken=true; }); }
+function introEnd(){ if(!INTRO.on) return; INTRO.on=false; INTRO.shut(); const ov=$('introOv'); if(ov) ov.style.display='none'; if(scene.fog&&INTRO.fog){ scene.fog.near=INTRO.fog[0]; scene.fog.far=INTRO.fog[1]; }
+  $('hud').style.display='block'; $('touch').style.visibility=''; camMode=0; applyCamVis(); last=performance.now(); acc=0;
+  try{ const R=RACE; camYaw=R.H.psi; }catch(e){} }
+function introCam(dt){ const R=INTRO.R, T=R.T, sg=INTRO.segs[INTRO.i]; if(!sg) return; const nw=performance.now(); INTRO.t+=Math.min(0.25,Math.max(0,(nw-(INTRO.lastNow||nw))/1000)); INTRO.lastNow=nw; const t=INTRO.t;
+  const dur=Math.max(sg.min, INTRO.spoken?0:1e9); if(t>=dur&&INTRO.spoken||t>16) { introNext(); return; }
+  const E=x=>x<0?0:x>1?1:x*x*(3-2*x); camera.up.set(0,1,0);
+  if(scene.fog&&INTRO.fog){ const o=sg.k==='over'; scene.fog.near=o?Math.max(INTRO.fog[0],2500):INTRO.fog[0]; scene.fog.far=o?Math.max(INTRO.fog[1],11000):INTRO.fog[1]; }
+  const ease=E(t/Math.max(sg.min,6));
+  if(sg.k==='over'){ const Rr=INTRO.size*(0.5-0.08*ease), a=0.6+t*0.07; const h=INTRO.size*(0.8-0.22*ease);
+    camera.position.set(INTRO.cx+Math.cos(a)*Rr,INTRO.cy+h,INTRO.cz+Math.sin(a)*Rr); camera.lookAt(INTRO.cx,INTRO.cy,INTRO.cz); }
+  else if(sg.k==='corner'){ const u=Math.min(1,t/Math.max(sg.min,7.5)), s=sg.s-260+340*E(u); const p=trackPos(T,s,-14), q=trackPos(T,s+70,0);
+    const y=elevAt(T,s)+30-6*u; camera.position.set(p.x,y,p.z); camera.lookAt(q.x,elevAt(T,s+70),q.z); }
+  else { const H=R.H, fx=Math.sin(H.psi), fz=-Math.cos(H.psi), u=E(t/5.5), ey=H.elev||0;
+    const back=10+90*(1-u), up=3.2+70*(1-u); camera.position.set(H.x-fx*back,ey+up,H.z-fz*back); camera.lookAt(H.x+fx*(12*u),ey+0.8,H.z+fz*(12*u)); }
+  skyMesh.position.copy(camera.position); skyMesh.position.y=0;
+  if(camera.fov!==60){ camera.fov=60; camera.updateProjectionMatrix(); }
+  const bar=$('introBar'); if(bar) bar.style.width=(100*(INTRO.i+Math.min(1,t/Math.max(sg.min,6)))/INTRO.segs.length)+'%'; }
+window.addEventListener('keydown',e=>{ if(!INTRO.on) return; if(e.code==='Space'||e.code==='Enter'||e.code==='Escape'||e.code==='Backspace'){ e.preventDefault(); e.stopImmediatePropagation(); introEnd(); } },true);
 function startRace(){
   if(!MP.on) saveCfg(); if(CFG.tilt){ tiltEnable(); } $('menu').style.display='none'; $('loading').style.display='flex'; $('results').style.display='none'; $('redov').style.display='none';
   const qm={low:{pr:1,trees:0,stands:0,shadow:0},med:{pr:Math.min(window.devicePixelRatio||1,1.5),trees:1,stands:1,shadow:1024},high:{pr:Math.min(window.devicePixelRatio||1,innerWidth<820?1.5:2),trees:1,stands:1,shadow:2048}}[CFG.quality]||{pr:1,trees:1,stands:1}; Object.assign(Q,qm); POST.on=(CFG.quality==='high'&&Q.shadow>0);
@@ -3165,6 +3304,7 @@ function startRace(){
     const t=$('touch'); t.style.display='block'; buildTouch(); /* the small top row (pause, reset, camera, DRS, box) shows on every device; the pedals only with touch */ if(CFG.tilt){ if(CFG.tiltZero==='start') setTimeout(tiltCalib,1500); else { tilt.r0=0; tilt.p0=0; } let fbDone=false; const fb=()=>{ if(!tilt.got&&!fbDone){ fbDone=true; raceMsg(tilt.denied?'החיישן חסום — עברתי לכפתורי מגע. להטיה נדרש אתר https ואישור "חיישני תנועה"':'חיישן ההטיה לא זמין (בקובץ מקומי הדפדפן חוסם אותו) — עברתי לכפתורי מגע',6000,'bad'); CFG.tilt=false; buildTouch(); CFG.touch=true; saveCfg(); } }; setTimeout(()=>{ if(tilt.denied) fb(); },900); setTimeout(fb,MP.on?1800:3500); }
     $('hud').style.display='block'; $('loading').style.display='none'; running=true; paused=false; last=performance.now();
     raceMsg(CFG.mode==='race'?'ברוכים הבאים ל-'+R.T.name+' — מוכנים לזינוק':'בהצלחה!',3500);
+    if((CFG.mode==='race'||(CFG.mode==='quali'&&(!QU||QU.round===1)))&&CFG.intro!==false&&!MP.on&&!window.__NOINTRO) try{ introStart(R); }catch(e){ console.error(e); INTRO.on=false; }
   }catch(err){ $('loading').style.display='none'; $('menu').style.display='flex'; console.error(err); if(typeof THREE!=='undefined') alert('שגיאה בטעינה: '+(err&&err.message)); } },40);
 }
 function buildTouch(){ const t=$('touch'); t.innerHTML=''; const tc=!!(CFG.touch||CFG.tilt); document.body.classList.toggle('tch',tc); const mk=(id,txt,css,fn)=>{ const d=document.createElement('div'); d.className='b'; d.style.cssText=css; d.textContent=txt; const on=(v)=>{ touch[id]=v; d.classList.toggle('on',v); }; d.style.touchAction='none'; d.style.userSelect='none'; d.style.webkitUserSelect='none'; d.style.webkitTouchCallout='none'; d.addEventListener('contextmenu',e=>e.preventDefault()); d.addEventListener('touchstart',e=>{ e.preventDefault(); on(true); },{passive:false}); d.addEventListener('touchend',e=>{ e.preventDefault(); on(false); },{passive:false}); d.addEventListener('touchcancel',()=>on(false)); d.addEventListener('mousedown',e=>{ e.preventDefault(); on(true); }); for(const ev of ['mouseup','mouseleave']) d.addEventListener(ev,()=>on(false)); t.appendChild(d); };
@@ -3244,8 +3384,9 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   let inp2=inp; const st=R.state;
   if(one.drs){ one.drs=false; if(st==='racing'||st==='flying'){ if(H.drsOpen){ H.drsOpen=false; } else if(H.drsAvail){ H.drsOpen=true; raceMsg('DRS OPEN',1200,'good'); } } }
   inp2.shiftUp=one.up; inp2.shiftDown=one.dn; one.up=false; one.dn=false; H.boost=one.boost;
-  raceFrame(dt,inp);
-  if(st==='racing'||st==='flying'||R.state==='racing'||R.state==='flying'||R.state==='finished'){
+  const ITR=INTRO.on; if(!ITR) raceFrame(dt,inp);
+  if(ITR){ }
+  else if(st==='racing'||st==='flying'||R.state==='racing'||R.state==='flying'||R.state==='finished'){
     if((H.boxReq||H.autoPit)&&R.state!=='finished'){ const ap=autoPitInput(H,T,R); if(ap) inp2=ap; }
     if(R.state==='finished'){ H.pitLim=0; if(H.servicing){ H.servicing=false; H.hold=false; }
       if(H.parked){ inp2={thr:0,brk:0,steer:0,kbd:false}; H.u=0; H.v=0; H.r=0; H.hold=true; }
@@ -3285,12 +3426,13 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   updateSunRays();
   { const fx2=Math.sin(H.psi), fz2=-Math.cos(H.psi); sunL.target.position.set(H.x+fx2*30,ey,H.z+fz2*30); sunL.position.set(H.x+fx2*30+SUNOFF[0],ey+SUNOFF[1],H.z+fz2*30+SUNOFF[2]); }
   if(!scene.environment&&!window.__FBENV){ window.__FBENV=1; fallbackEnv(); }
-  updateCamera(dt); updateRain(dt); try{ updateDrops(dt); }catch(e){}
+  updateCamera(dt); if(ITR) introCam(dt); updateRain(dt); try{ updateDrops(dt); }catch(e){}
   // audio
   const rival=R.ais.filter(A=>!A.finished||A.v>3).map(A=>{ const dx=A.x-H.x, dz=A.z-H.z, d=Math.hypot(dx,dz), ux=dx/(d||1), uz=dz/(d||1); /* closing speed along the line between the cars, for the Doppler shift */
       const rel=-((Math.sin(A.psi)*A.v-Math.sin(H.psi)*H.u)*ux+(-Math.cos(A.psi)*A.v+Math.cos(H.psi)*H.u)*uz); return {dist:d,rpm:A.rpm||9000,rel:rel,thr:A.brk>0.1?0.2:1,px:dx*Math.cos(H.psi)+dz*Math.sin(H.psi)}; }).filter(r=>r.dist<180).sort((a,b)=>a.dist-b.dist).slice(0,3);
-  if(AUD.ctx){ const sL=((H.s%R.Lt)+R.Lt)%R.Lt, wl=wallDist(R.T,sL,1)-(H.d||0), wr=wallDist(R.T,sL,-1)+(H.d||0); AUD.encl=CLAMP((14-Math.max(wl,wr))/8,0,1); AUD.tun=TUN.k; AUD.pos=R.mode==='race'&&R.state==='racing'&&R.order?R.order.indexOf(H):undefined; } if(R.state==='lights'||R.state==='grid'){ H.rpm=H.rpm; } audioUpdate(H,R.mode==='race'?rival:null,dt,camMode); try{ HAP.update(H,R,dt); }catch(e){}
+  if(AUD.ctx){ const sL=((H.s%R.Lt)+R.Lt)%R.Lt, wl=wallDist(R.T,sL,1)-(H.d||0), wr=wallDist(R.T,sL,-1)+(H.d||0); AUD.encl=CLAMP((14-Math.max(wl,wr))/8,0,1); AUD.tun=TUN.k; AUD.pos=R.mode==='race'&&R.state==='racing'&&R.order?R.order.indexOf(H):undefined; } if(R.state==='lights'||R.state==='grid'){ H.rpm=H.rpm; } if(!ITR) audioUpdate(H,R.mode==='race'?rival:null,dt,camMode); try{ HAP.update(H,R,dt); }catch(e){}
   // HUD (throttled)
+  if(ITR){ POST.speed=0; if(!POST.render()) renderer.render(scene,camera); return; }
   autoRecover(H,T,R,dt);
   stuckT=(R.state==='racing'&&H.u<0.6&&!H.rev&&!H.hold&&(H.surf!=='asphalt'||H.wall))?stuckT+dt:0; if(stuckT>3.5){ stuckT=0; raceMsg('תקוע? החזק בלם בעמידה כדי לנסוע אחורה',3000); }
   hudAcc+=dt; if(hudAcc>0.066){ hudAcc=0; updateHUD(dt); if(camMode===2) updateWheelScreen(H,R); }
