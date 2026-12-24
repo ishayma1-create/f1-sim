@@ -173,7 +173,7 @@ body.tch #msg{margin-top:56px}body.tch #radioCap{left:50%!important;transform:tr
   <div id="tower" class="panel"></div>
   <div id="topc"><div id="lapinfo" class="panel"></div><div id="penl"></div><div id="msg"></div></div>
   <div id="lightsPanel"></div>
-  <div id="timing" class="panel"><div id="tCur">0:00.000</div><div><span class="l">LAST</span><span id="tLast">--</span></div><div><span class="l">BEST</span><span id="tBest">--</span></div><div id="delta" style="display:block">Δ --</div><div id="sectors"></div></div>
+  <div id="timing" class="panel"><div id="tCur">0:00.000</div><div><span class="l">LAST</span><span id="tLast">--</span></div><div><span class="l">BEST</span><span id="tBest">--</span></div><div id="delta" style="display:block">Δ --</div><div id="sectors"></div><div id="tWx" style="display:none;margin-top:3px;font-weight:700"></div></div>
   <div id="dash" class="panel"><div id="leds"></div><div id="dashrow"><div class="pedal"><div id="brkb" style="height:0"></div></div><div id="gear">N</div><div><div id="spd">0</div><div class="u">KM/H</div></div><div class="pedal"><div id="thrb" style="height:0"></div></div></div>
     <div id="dsub"><span><span id="rpmv">0</span> rpm</span><span id="ersw"><div id="ersbar"></div></span><span>ERS</span><span id="drs">DRS</span><span id="fuelv"></span></div></div>
   <div id="tyres" class="panel"><div class="ty" id="ty0"><u></u><b>0</b></div><div class="ty" id="ty1"><u></u><b>0</b></div><div class="ty" id="ty2"><u></u><b>0</b></div><div class="ty" id="ty3"><u></u><b>0</b></div><div id="cmpl">S</div></div>
@@ -472,6 +472,46 @@ function weatherInit(R,cfg){ const T=R.T; const preset=cfg.weather||'real';
     .then(r=>r.ok?r.json():Promise.reject(r.status)).then(j=>{ if(RACE.T!==T||!j||!j.current) return; T.wx=wxFromOpenMeteo(j.current); applyWeather(R); const w=T.wx;
       raceMsg('מזג אוויר אמיתי ב-'+T.name+': '+Math.round(w.air)+'°'+(w.wet?' · גשם '+w.rainMm.toFixed(1)+' מ״מ/שעה':(w.cloud>0.7?' · מעונן':' · יבש'))+' · רוח '+Math.round(w.windSpd*3.6)+' קמ״ש',4500); })
     .catch(e=>{ try{ console.warn('weather fetch failed:',e&&e.message||e); }catch(_){} if(RACE.T===T) raceMsg('לא התקבל מזג אוויר אמיתי — נוהגים ביבש',2500); }); }
+/* ---------- dynamic weather: a rain script over the session, the track wets and dries gradually ---------- */
+const WXD={on:false};
+function wxRainAt(p){ const K=WXD.keys; if(!K) return 0; if(p<=K[0][0]) return K[0][1]; for(let i=1;i<K.length;i++){ if(p<=K[i][0]){ const a=K[i-1], b=K[i], f=(p-a[0])/Math.max(1e-6,b[0]-a[0]); return a[1]+(b[1]-a[1])*f; } } return K[K.length-1][1]; }
+function wxDynInit(R,cfg){ const T=R.T; WXD.on=cfg.weather==='dyn'; WXD.acc=0; WXD.said={}; WXD.lastRain=0; WXD.trend=0; WXD.prof=null; WXD.vis=null; if(!WXD.on) return;
+  const rnd=R.rnd||Math.random, quali=R.mode!=='race'; const lapT=Math.max(60,T.L/56); WXD.dur=R.mode==='race'?Math.max(240,(R.totalLaps||5)*lapT):480;
+  const pick=cfg.wxScen||['shower','storm','drying','late'][Math.floor(rnd()*4)], a=0.18+rnd()*0.17; WXD.scen=pick;
+  WXD.keys=pick==='shower'?[[0,0],[a,0],[a+0.07,0.55],[a+0.3,0.5],[a+0.38,0],[1,0]]
+    :pick==='storm'?[[0,0],[a,0],[a+0.1,0.35],[a+0.32,1],[1,0.85]]
+    :pick==='drying'?[[0,0.6],[a,0.35],[a+0.1,0],[1,0]]
+    :[[0,0],[0.5,0],[0.6,0.5],[1,0.65]];
+  const r0=wxRainAt(0); WXD.wet=pick==='drying'?0.8:0; WXD.rain=r0;
+  T.wx={air:pick==='drying'?15:19,track:pick==='drying'?17:30,wet:WXD.wet,rainMm:r0*4,cloud:pick==='drying'?1:0.55,windSpd:4,windDir:240,windTo:(240+180)*D2R,src:'dyn'};
+  if(R.H&&WXD.wet>0.3){ const rc=rainCompoundFor(WXD.wet); if(rc&&!COMPOUNDS[R.H.compound].rain){ R.H.compound=rc; R.pitCompound=rc; } }
+  /* rain events (start / stop) for the forecast */
+  WXD.ev=[]; const K=WXD.keys; for(let i=1;i<K.length;i++){ if(K[i-1][1]<=0.02&&K[i][1]>0.02) WXD.ev.push({p:K[i-1][0],k:'start'}); if(K[i-1][1]>0.02&&K[i][1]<=0.02) WXD.ev.push({p:K[i][0],k:'stop'}); } }
+function wxProgress(R){ if(!(R.state==='racing'||R.state==='flying'||R.state==='finished')) return 0; return Math.max(0,(R.t-(R.goTime||0))/WXD.dur); }
+function wxDynStep(R,dt){ const T=R.T; if(!T||!T.wx) return; wxHud(R); if(!WXD.on) return; WXD.acc+=dt; if(WXD.acc<0.5) return; const st=WXD.acc; WXD.acc=0;
+  const p=wxProgress(R); if(R.state!=='racing'&&R.state!=='flying'&&R.state!=='finished') return;
+  const rain=wxRainAt(p), w=T.wx; const eq=rain>0.02?CLAMP(0.3+0.75*rain,0,1):0;
+  /* wetting is quick, drying slow (faster when warm); both scale with the session length so a short race still sees the whole story */
+  const kUp=7/WXD.dur, kDn=2.6/WXD.dur*CLAMP(0.6+(w.air-10)/20,0.5,1.6); const before=WXD.wet;
+  if(eq>WXD.wet) WXD.wet+=(eq-WXD.wet)*Math.min(1,kUp*st*(0.6+rain)); else WXD.wet=Math.max(eq,WXD.wet-kDn*st*(rain>0.02?0.3:1)*(0.35+WXD.wet));
+  if(eq===0&&WXD.wet<0.015) WXD.wet=0; WXD.trend=WXD.wet-before; WXD.rain=rain;
+  w.wet=WXD.wet; w.rainMm=rain*4; w.cloud=CLAMP(Math.max(rain>0.02?1:0.5,0.5+0.5*wxRainAt(p+0.12)),0,1); w.track=w.air+(w.wet?1:4+10*(1-w.cloud));
+  /* AI pace + visuals follow in steps */
+  if(!WXD.prof||Math.abs(WXD.prof-w.wet)>0.04||(w.wet===0)!==(WXD.prof===0)){ WXD.prof=w.wet; for(const A of R.ais||[]) A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,w.wet),A.pw); }
+  const vk=Math.round(rain*8)+'/'+Math.round(w.wet*14); if(WXD.vis!==vk){ WXD.vis=vk; try{ wxVisual(w); }catch(e){} }
+  wxRadio(R,p,rain); }
+function wxRadio(R,p,rain){ const S=WXD.said, lapsPer=R.mode==='race'?(R.totalLaps||5):Math.max(1,WXD.dur/Math.max(60,R.T.L/56));
+  for(const e of WXD.ev){ const id=e.k+e.p; const ahead=(e.p-p)*lapsPer;
+    if(e.k==='start'&&ahead>0.4&&ahead<2.6&&!S['f'+id]){ S['f'+id]=1; const n=Math.max(1,Math.round(ahead)); ENG.say(L('מכ״ם: גשם צפוי בעוד '+(n===1?'הקפה':n+' הקפות')+'. נעקוב.','Radar shows rain in about '+n+(n===1?' lap':' laps')+'. We will keep an eye on it.'),2); raceMsg('🌦️ גשם צפוי בעוד ~'+n+' הקפ'+(n===1?'ה':'ות'),3500); }
+    if(e.k==='start'&&ahead<=0&&!S['s'+id]){ S['s'+id]=1; ENG.say(L('מתחיל לרדת גשם. זהירות בבלימות.','Rain is starting to fall. Careful on the brakes.'),2); raceMsg('🌧️ מתחיל לרדת גשם',3000); }
+    if(e.k==='stop'&&ahead<=0&&!S['e'+id]){ S['e'+id]=1; ENG.say(L('הגשם נפסק. המסלול יתחיל להתייבש, קודם על קו המירוץ.','Rain has stopped. The track will start drying, the racing line first.'),2); raceMsg('🌤️ הגשם נפסק — המסלול מתייבש',3000); } }
+  if(rain>0.7&&!S.heavy){ S.heavy=1; ENG.say(L('הגשם מתחזק מאוד. צמיגי גשם מלאים הם האפשרות הבטוחה.','Rain is getting very heavy. Full wets are the safe call.'),2); raceMsg('⛈️ הגשם מתחזק',3000); } }
+/* the wetness chip in the timing panel: track wetness, trend and what the radar says */
+function wxHud(R){ const el=$('tWx'); if(!el) return; const w=R.T.wx||{wet:0}; const now=performance.now(); if(now-(wxHud.t||0)<500) return; wxHud.t=now;
+  if(!WXD.on&&!(w.wet>0)){ el.style.display='none'; return; } el.style.display='block';
+  const pct=Math.round((w.wet||0)*100), tr=WXD.on?(WXD.trend>0.0015?' ↑':(WXD.trend<-0.0015?' ↓':'')):''; let ic=(w.rainMm||0)>2.6?'⛈️':((w.rainMm||0)>0.1?'🌧️':(pct>0?'💧':'☀️'));
+  let fc=''; if(WXD.on){ const p=wxProgress(R), lapsPer=R.mode==='race'?(R.totalLaps||5):Math.max(1,WXD.dur/Math.max(60,R.T.L/56)); const nx=WXD.ev.find(e=>e.p>p); if(nx){ const n=(nx.p-p)*lapsPer; if(n<3) fc=' · '+(nx.k==='start'?'🌧️':'🌤️')+' '+(n<1?'<1':Math.round(n))+'L'; } }
+  el.textContent=ic+' '+(pct?pct+'%':(ENG.isHe()?'יבש':'DRY'))+tr+fc; }
 // AI pace follows the grip; sky, fog and rain follow the weather
 function aiGrip(c,w){ const cp=COMPOUNDS[c]; return compoundWet(c,w)*(cp?cp.mu/COMPOUNDS.soft.mu:1); }   /* AI pace follows the compound too (dry: hard ~1.5% a lap slower than soft) */
 /* laps a dry compound lasts to ~70% wear here (AI wear model; the player's tyres wear at about the same rate) */
@@ -861,7 +901,9 @@ function updateAI(A,dt,order){
   const sLap=((A.s%Lt)+Lt)%Lt;
   const wantPit=A.pitLap>=0&&A.pits===0&&(A.lapsDone>=A.pitLap||(A.tyreW>(A.pitW||0.72)&&A.lapsDone>=2&&R.totalLaps-A.lapsDone>=2))&&R.mode==='race'&&!A.finished;
   const needRepair=R.mode==='race'&&!A.finished&&(aPunct||(A.wingDmg||0)>0.35);
-  if(A.pitState===0&&(wantPit||needRepair)&&((sLap>T.pitSpec.in*Lt-400)&&(sLap<T.pitSpec.in*Lt))) A.pitState=1;
+  const wxW=T.wx?T.wx.wet:0, aRain=!!COMPOUNDS[A.compound].rain, wxk=A.wxK||(A.wxK=0.85+0.3*((A.id*37%11)/10)); /* each team reacts a little earlier or later */
+  const wantWx=R.mode==='race'&&!A.finished&&R.totalLaps-A.lapsDone>=1&&R.state==='racing'&&((!aRain&&wxW>Math.max(0.32,0.34*wxk))||(aRain&&wxW<Math.min(0.12,0.11/wxk)&&R.totalLaps-A.lapsDone>=2)||(A.compound==='inter'&&wxW>Math.max(0.66,0.72*wxk))||(A.compound==='wet'&&wxW<Math.min(0.56,0.5/wxk)));
+  if(A.pitState===0&&(wantPit||needRepair||wantWx)&&((sLap>T.pitSpec.in*Lt-400)&&(sLap<T.pitSpec.in*Lt))) A.pitState=1;
   const boxS=pitBoxS(T,A.team);
   if(A.pitState>=1){ const inZ=inPitZone(T,sLap);
     const pD=pitPathD(T,sLap)||pitLaneD(T), px=pitX(T,sLap), pg=pitGeo(T);
@@ -2996,14 +3038,14 @@ ENG.update=function(dt){
     if(w<0.12){ ENG.fl.w1=0; ENG.fl.w2=0; }
     if(w>0.45&&!ENG.fl.w1){ ENG.fl.w1=1; ENG.say(L('הצמיגים מתחילים להתבלות. נהל אותם.','Tyres are starting to wear. Manage them.'),1); }
     if(w>0.7&&!ENG.fl.w2){ ENG.fl.w2=1; if(R.mode==='race'&&!H.boxReq&&!H.inLane&&R.totalLaps-(H.lapsDone||0)>=2){ R.pitCompound=recCompound(R); const rj=pitRejoin(R); ENG.say(L('בוקס, בוקס. הצמיגים גמורים. לחץ P, נלביש '+ENG.cmp(R.pitCompound)+'. תחזור במקום '+rj.pos+'.','Box, box. The tyres are gone. Press P, we fit the '+ENG.cmp(R.pitCompound)+'. You rejoin P'+rj.pos+'.'),3); raceMsg('המהנדס: BOX — לחץ P · '+COMPOUNDS[R.pitCompound].name,4000); } else ENG.say(L('בלאי צמיגים גבוה. שקול עצירה בפיט.','Tyre wear is high. Consider boxing.'),2); }
-    if(R.mode==='race'&&!H.boxReq&&!H.inLane&&!H.finished&&R.T.wx&&R.totalLaps-(H.lapsDone||0)>=1){ const wet=R.T.wx.wet, onRain=!!cp.rain, need=wet>0.35&&!onRain?'rain':(wet<0.12&&onRain?'dry':null);
-      if(need&&ENG.can('wxbox',60)){ R.pitCompound=recCompound(R); ENG.say(need==='rain'?L('המסלול נרטב. בוקס, בוקס, לצמיגי '+ENG.cmp(R.pitCompound)+'. לחץ P.','Track is getting wet. Box, box for '+ENG.cmp(R.pitCompound)+'. Press P.'):L('המסלול מתייבש. בוקס לסליקים, '+ENG.cmp(R.pitCompound)+'. לחץ P.','Track is drying. Box for slicks, '+ENG.cmp(R.pitCompound)+'. Press P.'),3); raceMsg('המהנדס: BOX — לחץ P · '+COMPOUNDS[R.pitCompound].name,4000); } }
+    if(R.mode==='race'&&!H.boxReq&&!H.inLane&&!H.finished&&R.T.wx&&R.totalLaps-(H.lapsDone||0)>=1){ const wet=R.T.wx.wet, onRain=!!cp.rain, need=wet>0.35&&!onRain?'rain':(wet<0.12&&onRain?'dry':(H.compound==='inter'&&wet>0.7?'swap':(H.compound==='wet'&&wet<0.5?'swap':null)));
+      if(need&&ENG.can('wxbox',60)){ R.pitCompound=recCompound(R); ENG.say(need==='swap'?L('תנאים השתנו. בוקס, בוקס, לצמיגי '+ENG.cmp(R.pitCompound)+'. לחץ P.','Conditions have changed. Box, box for '+ENG.cmp(R.pitCompound)+'. Press P.'):need==='rain'?L('המסלול נרטב. בוקס, בוקס, לצמיגי '+ENG.cmp(R.pitCompound)+'. לחץ P.','Track is getting wet. Box, box for '+ENG.cmp(R.pitCompound)+'. Press P.'):L('המסלול מתייבש. בוקס לסליקים, '+ENG.cmp(R.pitCompound)+'. לחץ P.','Track is drying. Box for slicks, '+ENG.cmp(R.pitCompound)+'. Press P.'),3); raceMsg('המהנדס: BOX — לחץ P · '+COMPOUNDS[R.pitCompound].name,4000); } }
     /* out-lap on blanket-warm tyres: warn, then say when they are in the window */
     if(H.outLap&&!cp.rain){ if(!ENG.fl.out&&H.u>15){ ENG.fl.out=1; ENG.say(L('צמיגים חדשים וקרים. אחיזה נמוכה בפניות הראשונות, תבלום מוקדם.','New tyres, still cold. Low grip for the first corners, brake early.'),2); }
       else if(ENG.fl.out&&tavg>cp.topt-8){ H.outLap=false; ENG.fl.out=0; ENG.say(L('הצמיגים בחלון. אפשר ללחוץ.','Tyres are in the window. You can push.'),1); } }
     const tF=Math.max(H.tyreT[0],H.tyreT[1]), tR=Math.max(H.tyreT[2],H.tyreT[3]);
     if(tmax>cp.topt+20&&H.u>35&&ENG.can('hot',60)) ENG.say(tR>tF+6?L('האחוריים מתחממים. תהיה עדין עם הגז ביציאה מהפניות.','Rears are overheating. Be gentle on the throttle out of the corners.'):(tF>tR+6?L('הקדמיים מתחממים. פחות היגוי, תבלום ישר.','Fronts are overheating. Less steering lock, brake in a straight line.'):L('הצמיגים חמים מדי. תרגע בכניסה לפניות.','Tyres are overheating. Ease off on corner entry.')),1);
-    if(R.T.wx&&R.T.wx.wet>0.12&&R.T.wx.wet<0.6&&!cp.rain&&H.u>25&&ENG.can('dryline',120)) ENG.say(L('יש קו יבש. תישאר עליו, מחוץ לקו רטוב מאוד.','There is a dry line. Stay on it, off line is still very wet.'),1);
+    if(R.T.wx&&R.T.wx.wet>0.12&&R.T.wx.wet<0.6&&!(R.T.wx.rainMm>0.1)&&!cp.rain&&H.u>25&&ENG.can('dryline',120)) ENG.say(L('יש קו יבש. תישאר עליו, מחוץ לקו רטוב מאוד.','There is a dry line. Stay on it, off line is still very wet.'),1);
     else if(tavg<cp.topt-26&&H.u>30&&R.t-(R.goTime||0)>25&&ENG.can('cold',90)) ENG.say(L('הצמיגים קרים. תחמם אותם, תעשה זגזוגים.','Tyres are cold. Weave and get some temperature in them.'),1);
     if(H.fuel<3&&!ENG.fl.fuel&&race){ ENG.fl.fuel=1; ENG.say(L('מפלס הדלק נמוך. תנהל את ההאצות.','Fuel is low. Manage your throttle.'),2); }
   }
@@ -3095,7 +3137,7 @@ const MODE_INFO={race:['🏁','מרוץ','זינוק מול 21 נהגים, צמ�
 const CTRL_PRESETS=[['kbd','⌨️ מקלדת / בקר / הגה','מחשב: מקלדת, שלט Xbox/PS או הגה',{touch:false,tilt:false}],['touch','👆 כפתורי מגע','נייד/טאבלט: כפתורים על המסך',{touch:true,tilt:false}],['tilt','📱 הטיית הנייד','מסובבים את הנייד כמו הגה',{touch:true,tilt:true}]];
 const ASSIST_PRESETS=[['easy','🟢 מתחיל','בלימה אוטומטית לפני פניות, ABS, בקרת אחיזה, קו עזר, נזק מופחת',{abs:true,tc:true,steerAssist:true,brakeAssist:true,auto:true,line:true}],['mid','🟡 מתקדם','ABS ובקרת אחיזה בלבד',{abs:true,tc:true,steerAssist:false,brakeAssist:false,auto:true,line:false}],['pro','🔴 מקצוען','בלי עזרים, הילוכים ידניים',{abs:false,tc:false,steerAssist:false,brakeAssist:false,auto:false,line:false}]];
 const TYRE_INFO={soft:['רך','הכי מהיר — אבל נשחק מהר',5,2],medium:['בינוני','איזון בין מהירות לעמידות',4,3],hard:['קשה','מחזיק הכי הרבה הקפות, איטי יותר',3,5],inter:['אינטרמידיאט','לגשם קל או מסלול שמתייבש',3,3],wet:['גשם מלא','לגשם כבד ושלוליות',2,3]};
-const WX_INFO=[['dry','☀️','יבש','שמש ומסלול יבש'],['rain','🌧️','גשום','מסלול רטוב — צריך צמיגי גשם'],['real','🌍','אמיתי','מזג האוויר שיש עכשיו במעגל האמיתי']];
+const WX_INFO=[['dry','☀️','יבש','שמש ומסלול יבש'],['rain','🌧️','גשום','מסלול רטוב — צריך צמיגי גשם'],['dyn','⛅','משתנה','גשם יכול להתחיל או להיפסק באמצע — צריך להחליט מתי להחליף צמיגים'],['real','🌍','אמיתי','מזג האוויר שיש עכשיו במעגל האמיתי']];
 const ctrlNow=()=>CFG.tilt?'tilt':(CFG.touch?'touch':'kbd');
 const assistNow=()=>{ for(const p of ASSIST_PRESETS){ if(Object.keys(p[3]).every(k=>!!CFG[k]===p[3][k])) return p[0]; } return ''; };
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
@@ -3544,7 +3586,7 @@ function startRace(){ running=false; RACE.results=null; RACE.state="menu"; $("re
     audioInit(); if(AUD.ctx) AUD.ctx.resume();
     try{ REC.reset(); REPLAY.on=false; }catch(e){}
     const R=raceSetup({track:CFG.track,mode:CFG.mode,season:CFG.season,laps:CFG.laps,compound:CFG.compound,gridPos:CFG.gridPos,difficulty:CFG.difficulty,incidents:CFG.incidents,team:CFG.team,abs:CFG.abs,tc:CFG.tc,steerAssist:CFG.steerAssist,brakeAssist:CFG.brakeAssist,auto:CFG.auto,wearScale:CFG.wearScale,pitCompound:CFG.pitCompound,mp:MP.on});
-    onResize(); buildWorld(R.T); drawMiniBG(R.T); weatherInit(R,CFG);
+    onResize(); buildWorld(R.T); drawMiniBG(R.T); weatherInit(R,CFG); try{ wxDynInit(R,CFG); if(WXD.on) applyWeather(R); }catch(e){ console.error(e); }
     carObjs.forEach(o=>{ scene.remove(o.grp); }); carObjs=[]; if(ghostObj){ scene.remove(ghostObj.grp); ghostObj=null; }
     carObjs.push(makeCar(CFG.team,CFG.compound,false,7)); R.ais.forEach(a=>carObjs.push(makeCar(a.team,a.compound,false,CAR_NUM[a.code])));
     if(CFG.mode==='ta') ghostObj=makeCar(CFG.team,CFG.compound,true), ghostObj.grp.visible=false;
@@ -3660,6 +3702,7 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   for(let i=0;i<R.ais.length;i++){ const A=R.ais[i],o=carObjs[i+1]; if(!o) continue; o.grp.visible=!A.out; if(A.out) continue; setCarCompound(o,A.compound); carDamageVis(o,A.wingDmg,A.punct); A.sp=(A.sp||0)-(A.v/0.35)*dt; o.u=A.v; if(dt>0){ let dp=A.psi-(o._pp===undefined?A.psi:o._pp); dp=Math.atan2(Math.sin(dp),Math.cos(dp)); headLean(o,CLAMP((A.v-(o._pv===undefined?A.v:o._pv))/dt,-50,25),CLAMP(A.v*dp/dt,-50,50),dt); } o._pp=A.psi; o._pv=A.v; placeCar(o,A.x,A.z,A.psi,A.steer*0.8,A.sp,A.brk,elevAt(T,A.s)+(A.pitState===3?0.07*stopJack(A.stop):0)-(T.bank?Math.tan(bankAt(T,A.s))*CLAMP(A.d,-T.width/2-1.4,T.width/2+1.4):0),Math.atan(slopeAt(T,A.s))*0.9,-bankAt(T,A.s)); if(o.wheels[0].mesh.material&&A.compound&&A.cmpCache!==A.compound){ A.cmpCache=A.compound; } }
   rcVisual(R,dt);
   if(!ITR) try{ REC.step(R); }catch(e){ console.error(e); }
+  try{ wxDynStep(R,dt); }catch(e){ console.error(e); }
   tunnelFx(dt); if(mcWave){ mcWave.offset.x+=dt*0.004; mcWave.offset.y+=dt*0.0025; }
   // ghost
   if(ghostObj){ const g=R.ghostBest; if(g&&H.timing&&g.length>2){ const el=R.t-H.lapStart; const k=Math.floor(el/0.05); if(k<g.length){ const p=g[k]; ghostObj.grp.visible=true; placeCar(ghostObj,p[0],p[1],p[2],0,0,0,ey+0.02); } else ghostObj.grp.visible=false; } else ghostObj.grp.visible=false; }
