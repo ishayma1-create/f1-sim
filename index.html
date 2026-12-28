@@ -845,7 +845,7 @@ function raceSetup(cfg){
   if(cfg.mode!=='race') H.fuel=Math.min(H.fuel,22);
   H.isH=true; H.id=0; H.name=cfg.name||'YOU'; H.team=cfg.team||0; H.code='YOU'; H.lapsDone=0; H.prog=0; H.finished=false; H.bestLap=null; H.lastLap=null; H.lapStart=0; H.pits=0; H.pitStop=0; H.pitFlag=false; H.stopT=0;
   H.v=0; H.sPrev=0; H.drsArmed=false; H.pitWarn=false; H.penTime=0; H.started=false; H.lapNo=1;
-  R.H=H; R.ais=[]; R.cars=[H]; try{ carSetupApply(H,cfg); }catch(e){ console.warn('setup',e); }
+  R.H=H; R.ais=[]; R.cars=[H]; R.ghostTime=null; R.ghostSaved=null; R.ghostDt=0.05; R.ghostTeam=H.team; try{ if(cfg.mode!=='race'&&!cfg.mp&&CFG.ghost!==false) ghostLoad(R,cfg.track); }catch(e){ console.warn('ghost',e); } try{ carSetupApply(H,cfg); }catch(e){ console.warn('setup',e); }
   DRIVERS=SEASONS[cfg.season||CFG.season||'2026']||SEASONS['2026'];
   const nAI=cfg.mode==='race'&&!cfg.mp?TEAMS.length*2-1:0; // AI grip calibrated on the real Monza (TUM race line) against the 2026 Italian GP: pro = pole 1:21.8, hard = fastest race lap 1:23.5, medium 1:25.5, easy 1:28.0.
   // pro also matches the player car's own grip envelope (soft tyres, optimum temperature), so a perfect player and a 'pro' AI are equally fast.
@@ -894,7 +894,7 @@ function lapCompleted(c,t){ // c crossed the finish line
   if(c.isH){
     if(R.mode==='race'&&c.lapsDone===1){ /* standing-start lap */ }
     const valid=!(R.mode!=='race'&&c.lapsDone<1);
-    if(c.lapsDone>=1&&(R.mode==='race'||c.lapsDone>=2||c.lapsDone>=1&&R.mode!=='race'&&c.timing)){ if(c.timing||R.mode==='race'){ R.lastLap=lt; if(!c.bestLap||lt<c.bestLap){ c.bestLap=lt; R.bestBins=R.curBins; R.ghostBest=R.ghostRec; raceMsg('BEST LAP '+fmtT(lt),3500,'good'); if(!(R.mode==='race'&&c.lapsDone>=R.totalLaps)) postResult({fastest_lap_ms:Math.round(lt*1000),laps:Math.max(1,c.lapsDone),position:R.mode==='race'?livePos(c):1}); } else raceMsg('LAP '+fmtT(lt),2500); } }
+    if(c.lapsDone>=1&&(R.mode==='race'||c.lapsDone>=2||c.lapsDone>=1&&R.mode!=='race'&&c.timing)){ if(c.timing||R.mode==='race'){ R.lastLap=lt; if(!c.bestLap||lt<c.bestLap){ c.bestLap=lt; if(!R.ghostTime||lt<R.ghostTime){ const beat=!!R.ghostSaved; R.bestBins=R.curBins; R.ghostBest=R.ghostRec; R.ghostDt=0.05; R.ghostTime=lt; R.ghostTeam=c.team; if(ghostSave(R,lt)&&beat) setTimeout(()=>raceMsg('👻 ניצחת את רוח הרפאים! השיא החדש נשמר',3500,'good'),3600); } raceMsg('BEST LAP '+fmtT(lt),3500,'good'); if(!(R.mode==='race'&&c.lapsDone>=R.totalLaps)) postResult({fastest_lap_ms:Math.round(lt*1000),laps:Math.max(1,c.lapsDone),position:R.mode==='race'?livePos(c):1}); } else raceMsg('LAP '+fmtT(lt),2500); } }
     c.timing=true; R.curBins=new Float32Array(Math.ceil(T.N*T.ds/10)+2); R.ghostRec=[]; R.lapT0=t;
   } else { if(!c.bestLap||lt<c.bestLap) c.bestLap=lt; }
   if(R.mode==='race'&&c.lapsDone>=R.totalLaps&&!c.finished){ c.finished=true; c.finTime=t+(c.penTime||0); R.finishOrder.push(c); if(c.isH){ raceMsg('CHEQUERED FLAG — P'+(R.finishOrder.length),6000,'good'); try{ if(window.parent&&window.parent!==window){ window.parent.postMessage({type:'f1-race-result',track:String((CIRCUITS[R.cfg.track]&&CIRCUITS[R.cfg.track].name)||R.cfg.track),laps:R.totalLaps,fastest_lap_ms:c.bestLap?Math.round(c.bestLap*1000):null,position:R.finishOrder.length,total_cars:R.cars.length,race_time_ms:Math.round(c.finTime*1000)},'*'); } }catch(e){} } }
@@ -1171,7 +1171,7 @@ function raceFrame(dt,inp){
   if(!inDrsZone(T,H.s)){ if(H.drsOpen) raceMsg('DRS CLOSED',900); H.drsOpen=false; }
   if(H.drsOpen&&(H.brk>0.05||!H.drsAvail)) H.drsOpen=false;
   // timing bins / ghost
-  if(H.timing&&R.curBins){ const bi=Math.floor(H.s/10); const el=R.t-H.lapStart; if(bi>=0&&bi<R.curBins.length&&!R.curBins[bi]) R.curBins[bi]=el; R.ghostAcc=(R.ghostAcc||0)+dt; if(R.ghostAcc>=0.05){ R.ghostAcc=0; R.ghostRec.push([H.x,H.z,H.psi]); } }
+  if(H.timing&&R.curBins){ const bi=Math.floor(H.s/10); const el=R.t-H.lapStart; if(bi>=0&&bi<R.curBins.length&&!R.curBins[bi]) R.curBins[bi]=el; while(R.ghostRec.length*0.05<=el&&R.ghostRec.length<12000) R.ghostRec.push([H.x,H.z,H.psi,H.s||0]); }
   R.delta=null; if(H.timing&&R.bestBins){ const bi=Math.floor(H.s/10); const el=R.t-H.lapStart; if(R.bestBins[bi]) R.delta=el-R.bestBins[bi]; }
   // sectors
   const sec=Math.floor(3*H.s/Lt); if(H.timing){ if(sec!==R.sec){ if(R.sec!==undefined){ const tt=R.t-(R.secStart||H.lapStart); R.sectorT[R.sec]=tt; if(tt<R.bestSector[R.sec]) R.bestSector[R.sec]=tt; } R.sec=sec; R.secStart=R.t; } }
@@ -3108,7 +3108,7 @@ ENG.reset();
 window.__ENG=ENG;
 
 // ================= App: menu, race flow, main loop =================
-const CFG={tiltZero:'upright',haptics:true,eng:true,line:true,track:'monza',mode:'race',season:'2026',laps:5,compound:'soft',gridPos:10,difficulty:'medium',team:0,abs:true,tc:true,steerAssist:true,brakeAssist:true,steerSens:1,auto:true,wearScale:1,quality:'high',touch:false,pitCompound:'hard',cpFov:0,weather:'real',incidents:'real',tod:'day'};
+const CFG={ghost:true,tiltZero:'upright',haptics:true,eng:true,line:true,track:'monza',mode:'race',season:'2026',laps:5,compound:'soft',gridPos:10,difficulty:'medium',team:0,abs:true,tc:true,steerAssist:true,brakeAssist:true,steerSens:1,auto:true,wearScale:1,quality:'high',touch:false,pitCompound:'hard',cpFov:0,weather:'real',incidents:'real',tod:'day'};
 // ---- settings & records: browser storage, mirrored to the host app (base44) when the game runs inside it ----
 // Embedded pages often lose their own storage (Safari / in-app browsers), so the host keeps a copy per user:
 //   game -> host  {type:'f1-storage-get'}                        on start
@@ -3213,7 +3213,7 @@ function buildMenu(){
   /* settings */
   h+='<div class="scr" data-s="set"><h2>⚙️ הגדרות</h2><p class="lead">נשמרות לפעם הבאה. חוזרים לתפריט עם "חזרה".</p><div class="sec">איך נוהגים?</div><div class="pcards" id="cCtrl">'+CTRL_PRESETS.map(p=>'<div class="pcard'+(ctrlNow()===p[0]?' sel':'')+'" data-v="'+p[0]+'"><b>'+p[1]+'</b><span>'+p[2]+'</span></div>').join('')+'</div>';
   h+='<div class="sec">רמת עזרים</div><div class="pcards" id="cAssist">'+ASSIST_PRESETS.map(p=>'<div class="pcard'+(assistNow()===p[0]?' sel':'')+'" data-v="'+p[0]+'"><b>'+p[1]+'</b><span>'+p[2]+'</span></div>').join('')+'</div>';
-  h+='<div class="sec">כל עזר בנפרד</div><div class="chips optchips" id="cOpt">'+[['abs','ABS'],['tc','בקרת אחיזה'],['brakeAssist','בלימה אוטומטית'],['steerAssist','סיוע היגוי + נזק מופחת'],['auto','תיבה אוטומטית'],['line','קו עזר (L)'],['eng','מהנדס קולי (H)'],['haptics','📳 רטט (נייד / שלט)']].map(x=>'<div class="chip'+(CFG[x[0]]?' sel':'')+'" data-v="'+x[0]+'">'+x[1]+'</div>').join('')+'</div><div class="chips" style="margin-top:6px"><div class="chip" id="hapTest">📳 בדוק רטט</div><span id="hapStat" style="align-self:center;color:#9aa;font-size:13px"></span></div>';
+  h+='<div class="sec">כל עזר בנפרד</div><div class="chips optchips" id="cOpt">'+[['abs','ABS'],['tc','בקרת אחיזה'],['brakeAssist','בלימה אוטומטית'],['steerAssist','סיוע היגוי + נזק מופחת'],['auto','תיבה אוטומטית'],['ghost','👻 רוח רפאים'],['line','קו עזר (L)'],['eng','מהנדס קולי (H)'],['haptics','📳 רטט (נייד / שלט)']].map(x=>'<div class="chip'+(CFG[x[0]]?' sel':'')+'" data-v="'+x[0]+'">'+x[1]+'</div>').join('')+'</div><div class="chips" style="margin-top:6px"><div class="chip" id="hapTest">📳 בדוק רטט</div><span id="hapStat" style="align-self:center;color:#9aa;font-size:13px"></span></div>';
   h+='<div class="sec">מהנדס המירוץ</div>'+'<div class="chips" id="cVoice" style="margin-top:6px"><div class="chip" data-a="test">🔊 בדוק קול מהנדס</div><div class="chip" data-a="lang">🌐 Engineer: '+(CFG.engLang==='he'?'עברית':'English')+'</div><div class="chip" data-a="key">🔑 קול אנושי (ElevenLabs)</div><div class="chip'+(CFG.intro!==false?' sel':'')+'" data-a="intro">🎬 פתיח שדר + רחפן: '+(CFG.intro!==false?'פועל':'כבוי')+'</div></div>';
   { const sS=Math.min(1.6,Math.max(0.4,+CFG.steerSens||1));
     h+='<div class="sec">רגישות הגה (שלט / גויסטיק)</div><div style="display:flex;align-items:center;gap:10px;margin:2px 0 6px"><span style="color:#9aa;font-size:12px">עדין</span><input id="cSens" type="range" min="0.4" max="1.6" step="0.05" value="'+sS+'" style="flex:1;accent-color:#e10600;height:24px;cursor:pointer"><span style="color:#9aa;font-size:12px">חד</span><span id="cSensV" style="min-width:48px;text-align:center;color:#e8ebf0;font-variant-numeric:tabular-nums">'+sS.toFixed(2)+'×</span></div>'; }
@@ -3222,6 +3222,7 @@ function buildMenu(){
   h+='<div class="row2"><div><div class="sec">שחיקת צמיגים</div><div class="chips" id="cWear">'+[[1,'ריאלית'],[3,'מוגברת ×3'],[6,'קיצונית ×6']].map(x=>'<div class="chip'+(CFG.wearScale===x[0]?' sel':'')+'" data-v="'+x[0]+'">'+x[1]+'</div>').join('')+'</div></div>';
   h+='<div><div class="sec">איכות גרפית <small style="color:#8d95a3;font-weight:600">(נמוכה = מהיר יותר בנייד)</small></div><div class="chips" id="cQual">'+[['low','נמוכה'],['med','בינונית'],['high','גבוהה']].map(x=>'<div class="chip'+ck('quality',x[0])+'" data-v="'+x[0]+'">'+x[1]+'</div>').join('')+'</div></div></div>';
   h+='<div class="sec">עונה</div><div class="chips" id="cSeason">'+['2026','2027'].map(x=>'<div class="chip'+ck('season',x)+'" data-v="'+x+'">'+x+'</div>').join('')+'</div>';
+  h+='<div class="sec">👻 רוח רפאים</div><div class="chips"><div class="chip" id="ghClear">🗑️ מחק את כל רוחות הרפאים השמורות</div></div>';
   h+=HELP_HTML+'</div>';
   h+='<div class="scr" data-s="champ"><h2>🏆 אליפות העולם</h2><div id="champBox"></div></div>';
   h+='<div class="scr" data-s="setup"><h2>🔧 כוונון המכונית</h2><div id="setupBox"></div></div>';
@@ -3237,7 +3238,7 @@ function buildMenu(){
   $('cVoice').addEventListener('click',e=>{ const x=e.target.closest('[data-a]'); if(!x) return; ENG.unlock(); if(x.dataset.a==='lang'){ CFG.engLang=CFG.engLang==='he'?'en':'he'; saveCfg(); x.textContent='🌐 Engineer: '+(CFG.engLang==='he'?'עברית':'English'); ENG.pickVoices(); ENG.say(CFG.engLang==='he'?'עברו לעברית.':'Switching to English. Radio check, can you hear me?',3); } else if(x.dataset.a==='intro'){ CFG.intro=CFG.intro===false; saveCfg(); x.classList.toggle('sel',CFG.intro!==false); x.textContent='🎬 פתיח שדר + רחפן: '+(CFG.intro!==false?'פועל':'כבוי'); } else if(x.dataset.a==='test'){ ENG.pickVoices(); ENG.say(CFG.engLang==='he'?'בדיקת רדיו. כאן המהנדס שלך, אתה שומע אותי?':'Radio check. This is your race engineer, can you hear me?',3); } else ENG.setKey(); });
   m.querySelectorAll('.optchips').forEach(el=>el.addEventListener('click',e=>{ const t=e.target.closest('[data-v]'); if(!t) return; const k=t.dataset.v; CFG[k]=!CFG[k]; t.classList.toggle('sel',CFG[k]); saveCfg(); const a=$('cAssist'); if(a) a.querySelectorAll('.pcard').forEach(x=>x.classList.toggle('sel',x.dataset.v===assistNow())); }));
   $('cFov').addEventListener('input',e=>{ CFG.cpFov=+e.target.value; $('cFovV').textContent=CFG.cpFov+'°'; saveCfg(); }); $('cFovAuto').addEventListener('click',()=>{ CFG.cpFov=0; $('cFovV').textContent='אוטו׳'; saveCfg(); });
-  $('cSens').addEventListener('input',e=>{ CFG.steerSens=+e.target.value; const v=$('cSensV'); if(v) v.textContent=CFG.steerSens.toFixed(2)+'×'; saveCfg(); });
+  $('ghClear').addEventListener('click',e=>{ if(confirm('למחוק את ההקפות השמורות של רוח הרפאים בכל המסלולים?')){ ghostClear(); e.target.textContent='✓ נמחקו'; } }); $('cSens').addEventListener('input',e=>{ CFG.steerSens=+e.target.value; const v=$('cSensV'); if(v) v.textContent=CFG.steerSens.toFixed(2)+'×'; saveCfg(); });
   $('goBtn').addEventListener('click',()=>{ CFG.menuDone=true; CFG.champRun=null; menuStep='go'; startRace(); });
   $('mNext').addEventListener('click',()=>menuStepBy(1)); $('mBack').addEventListener('click',()=>menuStepBy(-1)); $('mSet').addEventListener('click',()=>menuGo(menuStep==='set'?menuPrev:'set')); $('mChamp').addEventListener('click',()=>menuGo(menuStep==='champ'?menuPrev:'champ'));
   $('mSteps').addEventListener('click',e=>{ const t=e.target.closest('[data-s]'); if(t) menuGo(t.dataset.s); });
@@ -3426,6 +3427,18 @@ function replayFrame(dt){ const R=REPLAY.R, T=R.T, c=REPLAY.clips[REPLAY.ci]; if
   updateParticles(partSmoke,dt,-0.6,f=>[0.55*f+0.05,0.56*f+0.05,0.58*f+0.05]); try{ updateRain(dt); }catch(e){}
   if(!POST.render()) renderer.render(scene,camera); }
 window.addEventListener('keydown',e=>{ if(!REPLAY.on) return; if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); e.stopImmediatePropagation(); replayNext(); } else if(e.code==='Escape'||e.code==='Backspace'){ e.preventDefault(); e.stopImmediatePropagation(); replayEnd(); } },true);
+// ---------- ghost: the best lap per track, saved on the device (positions every 0.1 s + 10 m timing bins for the live delta) ----------
+function ghostKey(tr){ return 'f1ghost_'+tr; }
+function ghostSave(R,lt){ try{ if(R.mode==='race'||MP.on||CFG.ghost===false) return false; const g=R.ghostBest; if(!g||g.length<20) return false; const p=[];
+    for(let i=0;i<g.length;i+=2){ const q=g[i]; p.push(Math.round(q[0]*10),Math.round(q[1]*10),Math.round(q[2]*1000),Math.round((q[3]||0)*10)); }
+    const b=R.bestBins?Array.from(R.bestBins,v=>Math.round(v*1000)):[]; const st=(R.H&&R.H.setup)||null;
+    localStorage.setItem(ghostKey(R.T.key),JSON.stringify({v:1,t:Math.round(lt*1000),dt:0.1,p:p,b:b,team:R.H.team,set:st,d:Date.now()})); R.ghostSaved=lt; return true; }catch(e){ console.warn('ghost save',e); return false; } }
+function ghostRead(tr){ try{ const o=JSON.parse(localStorage.getItem(ghostKey(tr))||'null'); return o&&o.v===1&&o.p&&o.p.length>=8?o:null; }catch(e){ return null; } }
+function ghostLoad(R,tr){ const o=ghostRead(tr); if(!o) return false; const rec=[]; for(let i=0;i+3<o.p.length;i+=4) rec.push([o.p[i]/10,o.p[i+1]/10,o.p[i+2]/1000,o.p[i+3]/10]);
+  R.ghostBest=rec; R.ghostDt=o.dt||0.1; R.ghostTime=o.t/1000; R.ghostSaved=R.ghostTime; R.ghostTeam=o.team!==undefined?o.team:R.H.team;
+  if(o.b&&o.b.length){ const bb=new Float32Array(o.b.length); o.b.forEach((v,i)=>{ bb[i]=v/1000; }); R.bestBins=bb; }
+  raceMsg('👻 רוח רפאים: השיא שלך כאן '+fmtT(R.ghostTime)+(o.set?' · כנף '+o.set.w:''),4500,'info'); return true; }
+function ghostClear(){ try{ Object.keys(localStorage).filter(k=>k.indexOf('f1ghost_')===0).forEach(k=>localStorage.removeItem(k)); }catch(e){} }
 // ---------- car setup (per track) and car development (championship) ----------
 /* best rear-wing level per track (1 = Monza trim, 11 = Monaco trim), from a lap-time sweep over each circuit with the wing curves below */
 const WING_OPT={melbourne:5,shanghai:9,suzuka:9,bahrain:7,jeddah:7,miami:6,montreal:5,monaco:10,barcelona:9,spielberg:6,silverstone:9,spa:8,hungaroring:10,zandvoort:8,monza:3,baku:5,singapore:7,cota:8,mexico:6,interlagos:9,lasvegas:6,lusail:9,yasmarina:7};
@@ -3651,7 +3664,7 @@ function startRace(){ running=false; RACE.results=null; RACE.state="menu"; $("re
     onResize(); buildWorld(R.T); drawMiniBG(R.T); weatherInit(R,CFG); try{ wxDynInit(R,CFG); if(WXD.on) applyWeather(R); }catch(e){ console.error(e); }
     carObjs.forEach(o=>{ scene.remove(o.grp); }); carObjs=[]; if(ghostObj){ scene.remove(ghostObj.grp); ghostObj=null; }
     carObjs.push(makeCar(CFG.team,CFG.compound,false,7)); R.ais.forEach(a=>carObjs.push(makeCar(a.team,a.compound,false,CAR_NUM[a.code])));
-    if(CFG.mode==='ta') ghostObj=makeCar(CFG.team,CFG.compound,true), ghostObj.grp.visible=false;
+    if(CFG.mode!=='race'&&!MP.on&&CFG.ghost!==false) ghostObj=makeCar(R.ghostTeam!==undefined?R.ghostTeam:CFG.team,CFG.compound,true), ghostObj.grp.visible=false;
     buildEnv(); buildCockpit(); camMode=0; applyCamVis(); vpSlow=buildProfile(R.T,1.2,1); camYaw=R.H.psi; lastLights=-1; acc=0;
     const t=$('touch'); t.style.display='block'; buildTouch(); /* the small top row (pause, reset, camera, DRS, box) shows on every device; the pedals only with touch */ if(CFG.tilt){ if(CFG.tiltZero==='start') setTimeout(tiltCalib,1500); else { tilt.r0=0; tilt.p0=0; } let fbDone=false; const fb=()=>{ if(!tilt.got&&!fbDone){ fbDone=true; raceMsg(tilt.denied?'החיישן חסום — עברתי לכפתורי מגע. להטיה נדרש אתר https ואישור "חיישני תנועה"':'חיישן ההטיה לא זמין (בקובץ מקומי הדפדפן חוסם אותו) — עברתי לכפתורי מגע',6000,'bad'); CFG.tilt=false; buildTouch(); CFG.touch=true; saveCfg(); } }; setTimeout(()=>{ if(tilt.denied) fb(); },900); setTimeout(fb,MP.on?1800:3500); }
     $('hud').style.display='block'; $('loading').style.display='none'; running=true; paused=false; last=performance.now();
@@ -3767,7 +3780,9 @@ function frame(now){ requestAnimationFrame(frame); if(!running||paused||!rendere
   try{ wxDynStep(R,dt); }catch(e){ console.error(e); }
   tunnelFx(dt); if(mcWave){ mcWave.offset.x+=dt*0.004; mcWave.offset.y+=dt*0.0025; }
   // ghost
-  if(ghostObj){ const g=R.ghostBest; if(g&&H.timing&&g.length>2){ const el=R.t-H.lapStart; const k=Math.floor(el/0.05); if(k<g.length){ const p=g[k]; ghostObj.grp.visible=true; placeCar(ghostObj,p[0],p[1],p[2],0,0,0,ey+0.02); } else ghostObj.grp.visible=false; } else ghostObj.grp.visible=false; }
+  if(ghostObj){ const g=R.ghostBest, gd=R.ghostDt||0.05; if(g&&H.timing&&g.length>2){ const el=R.t-H.lapStart, f=el/gd, k=Math.floor(f); if(k<g.length-1){ const a=g[k], b=g[k+1], u=f-k; let dp=b[2]-a[2]; dp=Math.atan2(Math.sin(dp),Math.cos(dp)); const gx=a[0]+(b[0]-a[0])*u, gz=a[1]+(b[1]-a[1])*u, GL=T.N*T.ds, gs=(a[3]!==undefined)?a[3]+(((b[3]-a[3])%GL+GL*1.5)%GL-GL*0.5)*u:null;
+    ghostObj.grp.visible=true; ghostObj.spin=(ghostObj.spin||0)-(Math.hypot(b[0]-a[0],b[1]-a[1])/gd/0.35)*dt; placeCar(ghostObj,gx,gz,a[2]+dp*u,0,ghostObj.spin,0,(gs!==null?elevAt(T,((gs%GL)+GL)%GL):ey)+0.02);
+    const near=Math.hypot(gx-H.x,gz-H.z), op=near<5?0.1:near<12?0.1+0.24*(near-5)/7:0.34; if(Math.abs(op-(ghostObj.op||0))>0.02){ ghostObj.op=op; ghostObj.grp.traverse(o=>{ if(o.material&&o.material.transparent) o.material.opacity=op; }); } } else ghostObj.grp.visible=false; } else ghostObj.grp.visible=false; }
   // multiplayer peers + telemetry
   if(MP.on&&MP.peers.size){ const k=Math.min(1,dt*9); for(const e of MP.peers.values()){ if(!e.obj) continue; e.x+=(e.tx-e.x)*k; e.z+=(e.tz-e.z)*k; let dp=e.tpsi-e.psi; dp=Math.atan2(Math.sin(dp),Math.cos(dp)); e.psi+=dp*k; const esp=Math.hypot(e.tx-e.x,e.tz-e.z)/Math.max(dt,0.001); e.spin-=(esp/0.35)*dt; e.obj.u=esp; placeCar(e.obj,e.x,e.z,e.psi,0,e.spin,0,elevAt(T,e.s||0)); } }
   if(MP.on){ MP.acc+=dt; if(MP.acc>0.066){ MP.acc=0; mpSend({type:'f1-mp-state',x:+H.x.toFixed(2),z:+H.z.toFixed(2),psi:+H.psi.toFixed(3),u:Math.round(H.u*3.6),s:+(H.s||0).toFixed(1),lap:H.lapsDone||0});
