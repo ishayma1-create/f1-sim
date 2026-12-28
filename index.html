@@ -63,6 +63,9 @@ html,body{margin:0;height:100%;background:#0b0c10;color:#fff;font-family:"Segoe 
 .champNext{display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:rgba(255,255,255,.04);border-radius:12px;padding:12px;margin:8px 0 14px}.champNext canvas{width:220px;height:110px;background:#0e1014;border-radius:8px}.champNext h3{margin:2px 0 4px;font-size:24px}.champNext small{color:#e10600;font-weight:800}
 .suRow{display:flex;align-items:center;gap:10px;margin:2px 0}.suRow input{flex:1;accent-color:#e10600;height:26px}.suRow span{color:#9aa;font-size:12px;min-width:54px;text-align:center}.suRow b{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}.suHint{color:#9aa3b0;font-size:12.5px;margin:0 0 6px}
 .devGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px;margin-bottom:12px}.devCard{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);border-radius:12px;padding:10px}.devCard>i{font-style:normal;font-size:26px}.devCard>div{flex:1}.devCard b{display:block}.devCard span{display:block;color:#9aa3b0;font-size:12px}.devBar{display:flex;gap:3px;margin-top:5px}.devBar em{width:22px;height:6px;border-radius:3px;background:#3a3f48}.devBar em.f{background:#ffd34d}.devCard button{white-space:nowrap}.devCard button[disabled]{opacity:.45}
+.carHead{display:flex;gap:14px;align-items:center;background:linear-gradient(90deg,color-mix(in srgb,var(--tc) 35%,transparent),rgba(255,255,255,.03));border-radius:12px;padding:10px;margin:6px 0 12px}.carHead img{width:170px;height:96px;object-fit:cover;border-radius:10px}.carHead b{display:block;font-size:20px}.carHead span,.carHead small{display:block;color:#cfd4dc;font-size:13px}.carHead span b{display:inline;font-size:13px}
+.offGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:6px 0 14px}.offCard{background:rgba(255,255,255,.05);border-radius:12px;overflow:hidden;border-top:4px solid var(--tc);display:flex;flex-direction:column}.offCard img{width:100%;aspect-ratio:16/9;object-fit:cover}.offCard b{padding:8px 10px 0}.offCard span{padding:2px 10px;color:#9aa3b0;font-size:12.5px}.offCard button{margin:8px 10px 10px}
+@media (max-width:600px){.carHead img{width:110px;height:62px}}
 .champBanner{font:900 22px system-ui;padding:14px;border-radius:12px;background:linear-gradient(90deg,#b8860b,#ffd34d);color:#1a1200;margin:8px 0;text-align:center}
 #loading{background:#0b0c10;flex-direction:column;gap:14px;font-size:22px;font-weight:800;z-index:20}#loading i{width:240px;height:5px;background:#222;border-radius:3px;overflow:hidden;display:block;position:relative}#loading i:after{content:"";position:absolute;inset:0;width:40%;background:#e10600;animation:ld 1s infinite linear}@keyframes ld{from{left:-40%}to{left:100%}}
 body.cp #dash{bottom:40px;left:auto;right:10px;transform:scale(.72);transform-origin:bottom right;opacity:.9}body.tch #tyres{transform:scale(.5);transform-origin:bottom left;bottom:4px}body.tch #mini{width:78px;height:78px;top:98px;right:12px;left:auto}body.tch #timing{transform:scale(.8);transform-origin:top right}body.tch #warn{bottom:auto;top:104px}body.tch #penl{margin-top:58px}body.tch #tower{transform:scale(.85);transform-origin:top left}
@@ -617,6 +620,8 @@ const SEASONS={
  '2027':['LEC','HAM','VER','HAD','RUS','ANT','NOR','PIA','ALO','STR','GAS','COL','SAI','ALB','LAW','LIN','HUL','BOR','BEA','CAM','PER','BOT']
 };
 let DRIVERS=SEASONS['2026'];
+/* the player takes the second seat of their team: AI k sits in seat j (seat 2t+1 of the player's team is skipped) */
+function seatOf(k,pt){ const drop=2*(((pt||0)%TEAMS.length+TEAMS.length)%TEAMS.length)+1; return k<drop?k:k+1; }
 
 function engineForce(rpm,gear){ // returns {force at wheels (N, before traction cap), ω}
   const r=Math.max(rpm,5200), f=CLAMP(1-0.45*Math.pow((r-11500)/7500,2),0.32,1), P=CAR.Pice*f;
@@ -855,8 +860,8 @@ function raceSetup(cfg){
   let aiSlots=order.filter(x=>x!==hslot);
   const gord=(cfg.mode==='race'&&GRID_ORDER&&GRID_ORDER.length===TEAMS.length*2-1)?GRID_ORDER:null;
   for(let k=0;k<nAI;k++){
-    const slot=aiSlots[gord?Math.max(0,gord.indexOf(k)):k], teamI=Math.floor(k/2)%TEAMS.length, skill=1-k*0.0035+(R.rnd()-0.5)*0.014;
-    const pw=0.98+0.02*skill; const A={ isH:false,id:k+1,name:DRIVERS[k%DRIVERS.length],code:DRIVERS[k%DRIVERS.length],team:teamI,slot:slot, mu:muBase*skill*rivalDev(cfg), pw:pw,
+    const slot=aiSlots[gord?Math.max(0,gord.indexOf(k)):k], j=seatOf(k,cfg.team), teamI=Math.floor(j/2)%TEAMS.length, skill=1-j*0.0035+(R.rnd()-0.5)*0.014;
+    const pw=0.98+0.02*skill; const A={ isH:false,id:k+1,name:DRIVERS[j%DRIVERS.length],code:DRIVERS[j%DRIVERS.length],team:teamI,slot:slot, mu:muBase*skill*rivalDev(cfg), pw:pw,
       s:0,d:0,v:0,prog:0,lapsDone:0,finished:false,compound:(k<8?'soft':(k<15?'medium':'hard')),tyreW:0,tyreAge:0,pits:0,pitState:0,pitLap:-1,
       react:0.25+R.rnd()*0.35,ovSide:0,ovT:0,lineK:0.55+R.rnd()*0.35,errK:0.6+R.rnd()*0.8,defP:0.4+R.rnd()*0.5,stopT:0,lapStart:0,bestLap:null,lastLap:null,x:0,z:0,psi:0,steer:0,drsOpen:false,drsArmed:false,rpm:6000,gear:1,brk:0,drsT:0 };
     A.prof=buildProfile(aiTrack(T),A.mu*aiGrip(A.compound,T.wx?T.wx.wet:0),A.pw); A.startCmp=A.compound;
@@ -3451,6 +3456,7 @@ function inChamp(cfg){ const C=CFG.champ; return !!(C&&cfg&&cfg.champRun!==null&
 function rivalDev(cfg){ return inChamp(cfg)?1+0.0009*CFG.champ.round:1; }   /* the other teams bring upgrades too */
 function carSetupApply(H,cfg){ const st=setupFor(cfg.track); let df=wingDF(st.w), dr=wingDrag(st.w), gr=1, pw=1, wk=1; const xs=st.s-6;
   df*=1+0.006*xs; gr*=1-0.004*xs;                     /* stiff: steadier aero platform; soft: more mechanical grip */
+  if(inChamp(cfg)&&CFG.champ.career){ const ti=(CFG.champ.team||0)%TEAMS.length; gr*=1-0.006*ti; pw*=1-0.003*ti; }   /* career: the car is as good as the team (Ferrari quickest ... Cadillac slowest, like the AI order) */
   if(inChamp(cfg)){ const d=champDev(); pw*=1+0.008*d.eng; df*=1+0.014*d.aero; dr*=1-0.004*d.aero; gr*=1+0.005*d.chas; wk*=1-0.07*d.tyre; }
   H.setDF=df; H.setDrag=dr; H.grip=gr; H.power=pw; H.wearK=wk; H.rsf=0.54+0.012*(st.b-6); H.brakeBias=st.bb/100; H.setup=st; }
 let SETUP_FROM='go';
@@ -3479,16 +3485,44 @@ function devHTML(){ const d=champDev(), C=CFG.champ; if(!d) return '';
 function devBuy(a){ const d=champDev(), C=CFG.champ; if(!d) return; const L=d[a], cost=devCost(L); if(L>=DEV_MAX||C.rp<cost) return; C.rp-=cost; d[a]=L+1; saveCfg(); }
 /* development points for a scored championship race */
 function devEarn(me,dnf){ const C=CFG.champ; if(!C) return 0; champDev(); const g=dnf?2:3+Math.max(0,11-me); C.rp+=g; return g; }
+// ---------- career: start in a back-marker team, meet the season goal, earn reputation and offers from better teams ----------
+const CAR_LEN={short:[8,'קצרה'],mid:[12,'בינונית'],full:[23,'מלאה']};
+const teamGoal=i=>Math.max(1,2*i-2);                 /* championship position the team expects (Cadillac P18 ... Red Bull / Ferrari P1) */
+const teamReq=i=>Math.max(0,(9-i)*10);               /* reputation a team wants before it calls (Cadillac/Haas 0 ... Ferrari 90) */
+function careerCal(len){ const n=(CAR_LEN[len]||CAR_LEN.mid)[0], N=TRACK_KEYS.length; if(n>=N) return TRACK_KEYS.slice(); const out=[]; for(let j=0;j<n;j++) out.push(TRACK_KEYS[Math.round(j*(N-1)/(n-1))]); return out; }
+function careerSeason(team){ const K=CFG.career; CFG.team=team; K.team=team; CFG.champ={season:CFG.season,team:team,round:0,pts:{},tpts:{},res:[],fmt:'q',career:true,cal:careerCal(K.len),goal:teamGoal(team),cn:K.n}; CFG.champRun=null; saveCfg(); }
+function careerStart(team,len){ CFG.career={n:1,rep:10,len:len||'mid',team:team,hist:[]}; careerSeason(team); }
+function careerReview(){ const C=CFG.champ, K=CFG.career; if(!C||!C.career||!K||champTrack()) return null; if(C.review) return C.review;
+  const s=champStand(), pos=s.d.findIndex(r=>r.k==='YOU')+1||s.d.length+1, goal=C.goal, met=pos<=goal, mate=DRIVERS[(2*(C.team%TEAMS.length))%DRIVERS.length], mp=s.d.findIndex(r=>r.k===mate)+1, beatMate=!mp||pos<mp;
+  let d=met?10+2*(goal-pos):-6-2*(pos-goal); if(beatMate) d+=5; else d-=3; if(pos===1) d+=15; d=CLAMP(d,-25,30); K.rep=CLAMP(Math.round(K.rep+d),0,100);
+  const fired=!met&&pos-goal>=5&&!beatMate; const cur=C.team%TEAMS.length; let offers=[];
+  if(!fired) offers.push(cur);
+  const better=[]; for(let i=0;i<cur;i++) if(teamReq(i)<=K.rep) better.push(i);
+  better.sort((a,b)=>a-b); const pick=better.slice(0,2).concat(better.length>2?[better[2+Math.floor(Math.random()*(better.length-2))]]:[]); pick.forEach(i=>{ if(offers.indexOf(i)<0&&offers.length<3) offers.push(i); });
+  if(fired||offers.length<2){ for(let i=TEAMS.length-1;i>cur&&offers.length<3;i--) if(offers.indexOf(i)<0) offers.push(i); }
+  if(!offers.length) offers.push(TEAMS.length-1);
+  K.hist.push({n:K.n,team:cur,pos:pos,goal:goal,met:met,mate:mate,beatMate:beatMate,pts:(C.pts.YOU||0)}); C.review={pos:pos,goal:goal,met:met,d:d,rep:K.rep,fired:fired,beatMate:beatMate,mate:mate,mp:mp,offers:offers}; saveCfg(); return C.review; }
+function careerAccept(team){ const K=CFG.career; if(!K) return; K.n++; careerSeason(team); }
+function careerHead(){ const C=CFG.champ, K=CFG.career; if(!C||!C.career||!K) return ''; const tm=TEAMS[C.team%TEAMS.length], mate=DRIVERS[(2*(C.team%TEAMS.length))%DRIVERS.length], s=champStand(), pos=s.d.findIndex(r=>r.k==='YOU')+1, mp=s.d.findIndex(r=>r.k===mate)+1;
+  return '<div class="carHead" style="--tc:'+hex(tm.c)+'"><img src="assets/menu/car_'+(C.team%TEAMS.length)+'.jpg" alt="" onerror="this.remove()"><div><small>👔 קריירה · עונה '+K.n+' · עונה '+(CAR_LEN[K.len]||CAR_LEN.mid)[1]+' ('+champCal().length+' מרוצים)</small><b>'+tm.n+'</b><span>🎯 יעד הקבוצה: לסיים <b>P'+C.goal+'</b> ומעלה'+(pos?' · כרגע P'+pos:'')+'</span><span>🤝 חבר לקבוצה: '+mate+(mp&&pos?(pos<mp?' — אתה לפניו':' — הוא לפניך'):'')+'</span><span>⭐ מוניטין: '+K.rep+'/100</span></div></div>'; }
+function careerReviewHTML(){ const r=careerReview(), K=CFG.career; if(!r) return '';
+  let h='<div class="champBanner" style="background:'+(r.met?'linear-gradient(90deg,#1f8a3a,#2fe06a)':'linear-gradient(90deg,#8a1f1f,#e0452f)')+';color:#fff">'+(r.pos===1?'🏆 אלוף העולם!':r.met?'✅ עמדת ביעד!':'❌ לא עמדת ביעד')+' סיימת P'+r.pos+' (יעד P'+r.goal+')</div>';
+  h+='<p class="lead">'+(r.beatMate?'סיימת לפני חברך לקבוצה '+r.mate+'. ':'חברך לקבוצה '+r.mate+' סיים לפניך. ')+'מוניטין: '+(r.d>=0?'+':'')+r.d+' → '+r.rep+'/100.'+(r.fired?' <b style="color:#ff6b5a">הקבוצה החליטה לא לחדש את החוזה.</b>':'')+'</p>';
+  h+='<div class="sec">📝 הצעות חוזה לעונה '+(K.n+1)+'</div><div class="offGrid">'+r.offers.map(i=>{ const t=TEAMS[i], cur=i===CFG.champ.team%TEAMS.length; return '<div class="offCard" style="--tc:'+hex(t.c)+'"><img src="assets/menu/car_'+i+'.jpg" alt="" onerror="this.remove()"><b>'+t.n+(cur?' <small>(הארכת חוזה)</small>':'')+'</b><span>🎯 יעד: P'+teamGoal(i)+' · '+(i<=2?'מכונית צמרת':i<=5?'מכונית אמצע־צמרת':i<=7?'מכונית אמצע':'מכונית מאסף')+'</span><button class="go" data-off="'+i+'">✍️ חתום</button></div>'; }).join('')+'</div>';
+  if(K.hist.length) h+='<div class="sec">היסטוריית קריירה</div><table class="ctab"><tr><th>עונה</th><th>קבוצה</th><th>מקום</th><th>יעד</th></tr>'+K.hist.map(x=>'<tr><td>'+x.n+'</td><td><span class="tdot" style="background:'+hex(TEAMS[x.team].c)+'"></span> '+TEAMS[x.team].n+'</td><td>P'+x.pos+(x.pos===1?' 🏆':'')+'</td><td>'+(x.met?'✅':'❌')+' P'+x.goal+'</td></tr>').join('')+'</table>';
+  return h; }
+function careerStartHTML(){ const len=CFG.careerLen||'mid'; return '<div class="sec">👔 מצב קריירה</div><p class="lead">מתחילים בקבוצה מהמאסף. לכל קבוצה יש יעד לעונה; עמידה ביעד וניצחון על חברך לקבוצה בונים מוניטין, וקבוצות טובות יותר מציעות חוזה. המכונית טובה בדיוק כמו הקבוצה — ושדרוגי הפיתוח עוזרים לסגור את הפער.</p><div class="sec">אורך עונה</div><div class="chips big" id="carLen">'+Object.keys(CAR_LEN).map(k=>'<div class="chip'+(len===k?' sel':'')+'" data-v="'+k+'">'+CAR_LEN[k][1]+' · '+CAR_LEN[k][0]+' מרוצים</div>').join('')+'</div><div class="sec">הצעות לעונת הבכורה</div><div class="offGrid">'+[10,9,8].map(i=>{ const t=TEAMS[i]; return '<div class="offCard" style="--tc:'+hex(t.c)+'"><img src="assets/menu/car_'+i+'.jpg" alt="" onerror="this.remove()"><b>'+t.n+'</b><span>🎯 יעד: P'+teamGoal(i)+' · חבר לקבוצה: '+DRIVERS[(2*i)%DRIVERS.length]+'</span><button class="go" data-car="'+i+'">✍️ חתום</button></div>'; }).join('')+'</div>'; }
 // ---------- championship: the 23-race calendar in order, F1 points, standings saved with the settings ----------
 const PTS=[25,18,15,12,10,8,6,4,2,1];
 function champNew(){ CFG.champ={season:CFG.season,team:CFG.team,round:0,pts:{},tpts:{},res:[],fmt:'q'}; CFG.champRun=null; saveCfg(); }
-function champTrack(){ const C=CFG.champ; return C&&C.round<TRACK_KEYS.length?TRACK_KEYS[C.round]:null; }
+function champCal(){ const C=CFG.champ; return (C&&C.cal)||TRACK_KEYS; }
+function champTrack(){ const C=CFG.champ, cal=champCal(); return C&&C.round<cal.length?cal[C.round]:null; }
 function champStart(fmt){ const C=CFG.champ, k=champTrack(); if(!C||!k) return; C.fmt=fmt; CFG.track=k; CFG.team=C.team; CFG.season=C.season; CFG.champRun=C.round; QU=null; GRID_ORDER=null;
   CFG.mode=fmt==='q'?'quali':'race'; if(fmt!=='q') CFG.gridPos=CFG.gridPos||10; saveCfg(); $('results').style.display='none'; paused=false; startRace(); }
 function champStand(){ const C=CFG.champ; if(!C) return {d:[],t:[]}; const d=Object.keys(C.pts).map(k=>({k:k,p:C.pts[k],team:(C.dteam||{})[k],w:(C.wins||{})[k]||0})).sort((a,b)=>b.p-a.p||b.w-a.w||a.k.localeCompare(b.k));
   const t=Object.keys(C.tpts).map(k=>({k:+k,p:C.tpts[k]})).sort((a,b)=>b.p-a.p); return {d:d,t:t}; }
 /* called from the results screen: score this race once, if it is the championship round being run */
-function champScore(R){ const C=CFG.champ; if(!C||R.mode!=='race'||R.champDone||CFG.champRun!==C.round||R.T.key!==TRACK_KEYS[C.round]) return null; R.champDone=true;
+function champScore(R){ const C=CFG.champ; if(!C||R.mode!=='race'||R.champDone||CFG.champRun!==C.round||R.T.key!==champCal()[C.round]) return null; R.champDone=true;
   const o=R.order.filter(c=>!c.dnf), gained={}; C.dteam=C.dteam||{}; C.wins=C.wins||{};
   R.order.forEach(c=>{ const k=c.isH?'YOU':c.code; if(C.pts[k]===undefined) C.pts[k]=0; C.dteam[k]=c.team%TEAMS.length; });
   o.slice(0,PTS.length).forEach((c,i)=>{ const k=c.isH?'YOU':c.code, tm=c.team%TEAMS.length; C.pts[k]=(C.pts[k]||0)+PTS[i]; C.tpts[tm]=(C.tpts[tm]||0)+PTS[i]; gained[k]=PTS[i]; });
@@ -3498,23 +3532,27 @@ function champTable(max,hl){ const s=champStand(); let h='<table class="ctab"><t
   s.d.forEach((r,i)=>{ if(i>=max&&r.k!=='YOU') return; const tm=TEAMS[(r.team!==undefined?r.team:C.team)%TEAMS.length]; h+='<tr class="'+(r.k==='YOU'?'me':'')+'"><td>'+(i+1)+'</td><td>'+(r.k==='YOU'?'אתה':r.k)+(hl&&hl[r.k]?' <small style="color:#2fe06a">+'+hl[r.k]+'</small>':'')+'</td><td><span class="tdot" style="background:'+hex(tm.c)+'"></span> '+tm.n+'</td><td><b>'+r.p+'</b></td></tr>'; });
   return h+'</table>'; }
 function champHTML(){ const C=CFG.champ;
-  if(!C) return '<div class="champ0"><p class="lead">עונה שלמה: 23 המסלולים לפי סדר לוח השנה. אחרי כל מירוץ מקבלים נקודות כמו בפורמולה 1 (25, 18, 15, 12, 10, 8, 6, 4, 2, 1), והטבלה נשמרת. הקבוצה, רמת היריבים ומספר ההקפות נלקחים מההגדרות שבחרת.</p><button class="go" id="chNew">🏆 התחל אליפות '+CFG.season+' עם '+TEAMS[CFG.team%TEAMS.length].n+'</button></div>';
-  const k=champTrack(), done=!k, s=champStand(); let h='';
-  if(done){ const ch=s.d[0]; h+='<div class="champBanner">🏆 '+(ch&&ch.k==='YOU'?'אלוף העולם! זכית באליפות '+C.season+'!':'האליפות הסתיימה. האלוף: '+(ch?ch.k:'-'))+'</div>'; }
-  else { const T=CIRCUITS[k]; h+='<div class="champNext"><canvas width="300" height="150" id="chMap"></canvas><div><small>סבב '+(C.round+1)+' מתוך '+TRACK_KEYS.length+'</small><h3>'+T.name+'</h3><span>'+T.country+' · '+(T.length/1000).toFixed(3)+' ק״מ · '+CFG.laps+' הקפות</span><div class="chips" style="margin-top:10px"><button class="go" id="chQ">▶ סוף שבוע: דירוג + מירוץ</button><button class="nav" id="chR">▶ רק מירוץ (P'+CFG.gridPos+')</button><button class="nav" id="chSet">🔧 כוונון למסלול</button></div></div></div>'; }
+  if(!C) return careerStartHTML()+'<div class="sec" style="margin-top:18px">🏆 אליפות חופשית</div><div class="champ0"><p class="lead">עונה שלמה: 23 המסלולים לפי סדר לוח השנה. אחרי כל מירוץ מקבלים נקודות כמו בפורמולה 1 (25, 18, 15, 12, 10, 8, 6, 4, 2, 1), והטבלה נשמרת. הקבוצה, רמת היריבים ומספר ההקפות נלקחים מההגדרות שבחרת.</p><button class="go" id="chNew">🏆 התחל אליפות '+CFG.season+' עם '+TEAMS[CFG.team%TEAMS.length].n+'</button></div>';
+  const k=champTrack(), done=!k, s=champStand(); let h=careerHead();
+  if(done&&C.career){ h+=careerReviewHTML(); }
+  else if(done){ const ch=s.d[0]; h+='<div class="champBanner">🏆 '+(ch&&ch.k==='YOU'?'אלוף העולם! זכית באליפות '+C.season+'!':'האליפות הסתיימה. האלוף: '+(ch?ch.k:'-'))+'</div>'; }
+  else { const T=CIRCUITS[k]; h+='<div class="champNext"><canvas width="300" height="150" id="chMap"></canvas><div><small>סבב '+(C.round+1)+' מתוך '+champCal().length+'</small><h3>'+T.name+'</h3><span>'+T.country+' · '+(T.length/1000).toFixed(3)+' ק״מ · '+CFG.laps+' הקפות</span><div class="chips" style="margin-top:10px"><button class="go" id="chQ">▶ סוף שבוע: דירוג + מירוץ</button><button class="nav" id="chR">▶ רק מירוץ (P'+CFG.gridPos+')</button><button class="nav" id="chSet">🔧 כוונון למסלול</button></div></div></div>'; }
   h+=devHTML();
   h+='<div class="row2"><div><div class="sec">נהגים</div>'+champTable(99)+'</div><div><div class="sec">קבוצות</div><table class="ctab"><tr><th>#</th><th>קבוצה</th><th>נק׳</th></tr>'+s.t.map((r,i)=>{ const tm=TEAMS[r.k%TEAMS.length]; return '<tr class="'+(r.k===C.team%TEAMS.length?'me':'')+'"><td>'+(i+1)+'</td><td><span class="tdot" style="background:'+hex(tm.c)+'"></span> '+tm.n+'</td><td><b>'+r.p+'</b></td></tr>'; }).join('')+'</table>';
   if(C.res.length) h+='<div class="sec">תוצאות</div><table class="ctab"><tr><th>סבב</th><th>מסלול</th><th>מנצח</th><th>אתה</th></tr>'+C.res.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+CIRCUITS[r.k].name+'</td><td>'+(r.win==='YOU'?'אתה 🏆':r.win)+'</td><td>'+(r.me==='DNF'?'DNF':'P'+r.me)+(r.p?' · +'+r.p:'')+'</td></tr>').join('')+'</table>';
-  h+='</div></div><div class="chips" style="margin-top:14px"><div class="chip" id="chReset">🗑️ אפס אליפות</div></div>'; return h; }
+  h+='</div></div><div class="chips" style="margin-top:14px"><div class="chip" id="chReset">🗑️ '+(C.career?'סיים קריירה':'אפס אליפות')+'</div></div>'; return h; }
 function champRender(){ const el=$('champBox'); if(!el) return; el.innerHTML=champHTML(); const k=champTrack(); if(k&&$('chMap')) trackMap(k,$('chMap'));
   const b=(id,fn)=>{ const x=$(id); if(x) x.addEventListener('click',fn); };
-  b('chNew',()=>{ champNew(); champRender(); }); b('chSet',()=>{ CFG.track=champTrack()||CFG.track; saveCfg(); openSetup('champ'); });
+  b('chNew',()=>{ champNew(); champRender(); });
+  el.querySelectorAll('[data-car]').forEach(x=>x.addEventListener('click',()=>{ careerStart(+x.dataset.car,CFG.careerLen||'mid'); champRender(); }));
+  el.querySelectorAll('[data-off]').forEach(x=>x.addEventListener('click',()=>{ careerAccept(+x.dataset.off); champRender(); }));
+  const cl=$('carLen'); if(cl) cl.addEventListener('click',e=>{ const t=e.target.closest('[data-v]'); if(!t) return; CFG.careerLen=t.dataset.v; saveCfg(); champRender(); }); b('chSet',()=>{ CFG.track=champTrack()||CFG.track; saveCfg(); openSetup('champ'); });
   el.querySelectorAll('[data-dev]').forEach(x=>x.addEventListener('click',()=>{ devBuy(x.dataset.dev); champRender(); })); b('chQ',()=>champStart('q')); b('chR',()=>champStart('r'));
-  b('chReset',()=>{ if(confirm('לאפס את האליפות? כל הנקודות והתוצאות יימחקו.')){ CFG.champ=null; CFG.champRun=null; saveCfg(); champRender(); } }); }
+  b('chReset',()=>{ if(confirm(CFG.champ&&CFG.champ.career?'לסיים את הקריירה? כל העונות, המוניטין והתוצאות יימחקו.':'לאפס את האליפות? כל הנקודות והתוצאות יימחקו.')){ if(CFG.champ&&CFG.champ.career) CFG.career=null; CFG.champ=null; CFG.champRun=null; saveCfg(); champRender(); } }); }
 /* the part of the results screen that shows the championship */
 function champResultsHTML(R){ const g=champScore(R); const C=CFG.champ; if(!C||(!g&&!R.champDone)) return '';
   const k=champTrack(); let h='<div class="sec" style="margin-top:10px">🏆 אליפות — אחרי סבב '+C.round+(g&&g.gained.YOU?' · קיבלת '+g.gained.YOU+' נקודות':'')+(g&&g.rp?' · 🔧 +'+g.rp+' נקודות פיתוח':'')+'</div>'+champTable(5,g?g.gained:null);
-  h+=k?'<button class="pri" onclick="F1.champNext()">▶ סבב '+(C.round+1)+': '+CIRCUITS[k].name+'</button>':'<div class="champBanner">🏆 האליפות הסתיימה!</div>';
+  h+=k?'<button class="pri" onclick="F1.champNext()">▶ סבב '+(C.round+1)+': '+CIRCUITS[k].name+'</button>':(C.career?'<div class="champBanner">🏁 העונה הסתיימה — ראה את הסיכום והצעות החוזה</div>':'<div class="champBanner">🏆 האליפות הסתיימה!</div>');
   return h+'<button onclick="F1.champ()">🏆 טבלה ופיתוח המכונית'+(C.rp>=devCost(0)?' 🔧':'')+'</button>'; }
 // ---------- track intro: TV-style commentator + drone flyover before quali / race (skippable) ----------
 const TRACK_INFO={
@@ -3684,7 +3722,7 @@ function qualiRun(round,aiOnly){
   const base={easy:0.010,medium:-0.002,hard:-0.009,pro:-0.018}[R.cfg.difficulty||'medium'];
   const evo=[1,0.9965,0.993][round-1]||1;
   const ks=round===1?QU.ai:QU.nextKs;
-  const rows=ks.map(k=>({k:k,code:DRIVERS[k%DRIVERS.length],team:Math.floor(k/2)%TEAMS.length,time:ref*(1+base+k*0.0016+(R.rnd()-0.5)*0.0016)*evo,isH:false}));
+  const pt=R.cfg.team||0; const rows=ks.map(k=>{ const j=seatOf(k,pt); return {k:k,code:DRIVERS[j%DRIVERS.length],team:Math.floor(j/2)%TEAMS.length,time:ref*(1+base+j*0.0016+(R.rnd()-0.5)*0.0016)*evo,isH:false}; });
   if(!aiOnly) rows.push({k:-1,code:'YOU',team:H.team%TEAMS.length,time:H.bestLap||ref,isH:true});
   rows.sort((a,b)=>a.time-b.time);
   QU.res[round]=rows;
