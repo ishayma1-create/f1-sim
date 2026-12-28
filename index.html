@@ -21,7 +21,7 @@ html,body{margin:0;height:100%;background:#0b0c10;color:#fff;font-family:"Segoe 
 #flagedge{position:absolute;inset:0;pointer-events:none;transition:box-shadow .3s}#flagedge.y,#flagedge.sc{box-shadow:inset 0 0 0 5px rgba(255,212,0,.9),inset 0 0 40px rgba(255,212,0,.35)}#flagedge.red{box-shadow:inset 0 0 0 6px rgba(225,6,0,.95),inset 0 0 50px rgba(225,6,0,.4)}#flagedge.grn{box-shadow:inset 0 0 0 5px rgba(24,168,74,.9)}#flagedge.sc{animation:scfl 1s steps(2) infinite}@keyframes scfl{50%{box-shadow:inset 0 0 0 5px rgba(255,160,0,.5),inset 0 0 30px rgba(255,160,0,.2)}}
 .tflag{margin:-2px -2px 5px;padding:5px 8px;border-radius:6px;font-weight:900;font-size:13px;text-align:center;line-height:1.25}.tflag small{display:block;font-size:11px;font-weight:700;opacity:.85}.tflag.y,.tflag.sc{background:#ffd400;color:#111}.tflag.red{background:#e10600;color:#fff}.tflag.grn{background:#18a84a;color:#fff}
 #penl{color:#ffb020;font-size:12px;font-weight:700;margin-top:2px}
-#msg{margin:8px auto 0;padding:7px 18px;border-radius:8px;font-weight:800;font-size:19px;background:rgba(10,12,18,.75);opacity:0;transition:opacity .25s;max-width:70vw}
+#msg{unicode-bidi:plaintext;text-align:center;margin:8px auto 0;padding:7px 18px;border-radius:8px;font-weight:800;font-size:19px;background:rgba(10,12,18,.75);opacity:0;transition:opacity .25s;max-width:70vw}
 #msg.show{opacity:1}#msg.good{color:#3df08a}#msg.bad{color:#ff5a4a}
 #lightsPanel{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:none;gap:14px;padding:14px 22px;background:rgba(0,0,0,.7);border-radius:14px}
 .lt{width:42px;height:42px;border-radius:50%;background:#2a0b0b;border:3px solid #111}.lt.on{background:#ff1a1a;box-shadow:0 0 26px #ff1a1a}
@@ -2967,7 +2967,7 @@ ENG.pump=function(){
       else sys(); }catch(e){ ENG.busy=false; }
   },150); };
 ENG.sysSpeak=function(it,fin0){
-  if((!ENG.voices||!ENG.voices.length)&&!ENG.noVoiceWarned){ ENG.noVoiceWarned=true; try{ raceMsg('אין קול עברי במכשיר ואין חיבור לקול מקוון — רק כתוביות. ב-Edge יש קולות עבריים טבעיים מובנים',5000); }catch(e){} }
+  if((!ENG.voices||!ENG.voices.length)&&!ENG.noVoiceWarned){ ENG.noVoiceWarned=true; try{ raceMsg('אין קול עברי במכשיר ואין חיבור לקול מקוון — רק כתוביות. בדפדפן Edge יש קולות עבריים טבעיים מובנים',5000); }catch(e){} }
   try{ const u=new SpeechSynthesisUtterance(it.txt); u.lang=ENG.isHe()?'he-IL':'en-GB'; const v=it.who==='S'?ENG.vS:ENG.vE; if(v){ u.voice=v; u.lang=v.lang; }
     if(it.who==='S'){ u.rate=1.15; u.pitch=1.0; } else { u.rate=1.0; u.pitch=0.95; } u.volume=1;
     let done=false; const fin=()=>{ if(done) return; done=true; clearTimeout(wd); fin0(); };
