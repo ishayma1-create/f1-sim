@@ -719,13 +719,13 @@ function stepCar(car,inp,dt,T){
   // ----- power unit -----
   let drive=0, wheelspin=false; const thr=car.thr*(car.hold?0:1)*(car.assistSteer&&car.isH?CLAMP(1-(Math.abs(car.slipR||0)-0.05)*14,0.15,1):1); /* beginner: lift when the rear starts to slide */
   if(thr>0.01&&car.shiftT<=0.02){
-    let ers=0; const mode=car.ersMode; if(car.ers>0&&thr>0.7){ ers=C.Pk*(mode===0?0.5:mode===2?1.0:0.85); if(car.boost) ers=C.Pk; car.ers-=ers*thr*dt; }
+    let ers=0; const mode=car.ersMode; if(car.ers>0&&thr>0.7){ const soc=car.ers/C.ersCap; ers=C.Pk*(mode===0?0.5:mode===2?1.0:0.85); if(mode!==2) ers*=CLAMP((soc-0.06)/(mode===0?0.5:0.3),0,1)*(vms<55?1:CLAMP(1-(vms-55)/35,0.35,1)); /* spent where it is felt: out of the corners, not at top speed */ /* low / balanced manage the battery and never run it flat */ if(car.boost) ers=C.Pk; car.ers=Math.max(0,car.ers-ers*thr*dt); }
     const ef=engineForce(rpmEff,car.gear), Ptot=(ef.P*(car.rpm>=C.rpmMax?0:1)+ers)*(car.power||1)*thr;
     const omega=rpmEff*2*Math.PI/60; const Tq=Ptot/omega; drive=Tq*RATIO[car.gear-1]*0.93/C.rw;
     if(car.rpm<C.rpmIdle*1.3&&car.gear===1) drive*=0.82; // clutch slip off the line
   } else if(thr<=0.01&&vms>5){ drive=-(car.rpm/C.rpmMax)*3200; // engine braking
-    if(vms>25) car.ers=Math.min(C.ersCap,car.ers+35e3*dt*(1-car.brk)); }
-  if(car.brk>0.2&&vms>10) car.ers=Math.min(C.ersCap,car.ers+110e3*car.brk*dt);
+    if(vms>25) car.ers=Math.min(C.ersCap,car.ers+(car.ersMode===0?110e3:75e3)*dt*(1-car.brk)); }
+  if(car.brk>0.2&&vms>10) car.ers=Math.min(C.ersCap,car.ers+340e3*Math.min(1,car.brk*1.4)*dt);   /* MGU-K regen under braking */
   if(vms>93&&drive>0) drive*=Math.max(0,1-(vms-93)/6); // gearing / power limited top speed
   // traction cap (friction circle: rear axle)
   const capR=FmaxR*0.97; const latUse=Math.min(1,m*Math.abs(car.ay)*(C.a/C.L)/Math.max(FmaxR,1)); const tcCap=car.assistTC?FmaxR*0.93*Math.sqrt(Math.max(0.06,1-0.85*latUse*latUse)):capR; let FxR=drive-FbR;
@@ -3399,7 +3399,45 @@ function replayCap(c){ const he=ENG.isHe(), a=replayName(c.a), b=replayName(c.b)
   if(c.type==='crash') return lap+(he?'תאונה ל-'+a:a+' crashes');
   if(c.type==='spin') return lap+(he?a+' מסתובב':a+' spins');
   return lap; }
-function replayStart(){ if(!REC.ok()) return; const clips=REC.clips(); if(!clips.length) return; const R=RACE;
+/* replay camera placement: a trackside spot that can actually see the car (trees, walls, grandstands and signs block the rest) */
+const repRay=new THREE.Raycaster(); let repOcc=null;
+/* occluders, built once per track: every scenery triangle bucketed on a 24 m grid (tested double-sided, so one-sided signs count from behind),
+   and the instanced trees as cylinders on the same grid; a sight line only looks at the cells it crosses */
+function repOccluders(){ if(repOcc&&repOcc.wg===worldGroup) return repOcc; const G=24, cells=new Map(), grid=new Map(), tri=[]; const m4=new THREE.Matrix4(), pv=new THREE.Vector3(), qv=new THREE.Quaternion(), sv=new THREE.Vector3(), va=new THREE.Vector3(), vb=new THREE.Vector3(), vc=new THREE.Vector3();
+  const add=(map,k,v)=>{ let a=map.get(k); if(!a) map.set(k,a=[]); a.push(v); };
+  if(worldGroup){ worldGroup.updateMatrixWorld(true); worldGroup.traverse(o=>{ if(!(o.isMesh||o.isInstancedMesh)||!o.visible) return; const m=Array.isArray(o.material)?o.material[0]:o.material; if(!m||m.depthWrite===false||m.side===THREE.BackSide) return;
+    if(o.isInstancedMesh){ if(!(m.alphaTest>0&&m.map)) return; o.geometry.computeBoundingBox(); const bb=o.geometry.boundingBox, w=bb.max.x-bb.min.x, hh=bb.max.y;
+      for(let i=0;i<o.count;i++){ o.getMatrixAt(i,m4); m4.premultiply(o.matrixWorld); m4.decompose(pv,qv,sv); add(grid,Math.floor(pv.x/G)+','+Math.floor(pv.z/G),{x:pv.x,z:pv.z,y0:pv.y,y1:pv.y+hh*sv.y,r:0.38*w*Math.max(sv.x,sv.z)}); } return; }
+    const g=o.geometry, P=g.attributes.position; if(!P) return; const I=g.index, n=I?I.count:P.count, mw=o.matrixWorld;
+    for(let t=0;t+2<n;t+=3){ const a=I?I.getX(t):t, b=I?I.getX(t+1):t+1, c=I?I.getX(t+2):t+2; va.fromBufferAttribute(P,a).applyMatrix4(mw); vb.fromBufferAttribute(P,b).applyMatrix4(mw); vc.fromBufferAttribute(P,c).applyMatrix4(mw);
+      if(Math.max(va.y,vb.y,vc.y)-Math.min(va.y,vb.y,vc.y)<0.25) continue;          /* flat ground / track / roofs-at-ground never block a raised camera */
+      const id=tri.length/9; tri.push(va.x,va.y,va.z,vb.x,vb.y,vb.z,vc.x,vc.y,vc.z);
+      const x0=Math.floor(Math.min(va.x,vb.x,vc.x)/G), x1=Math.floor(Math.max(va.x,vb.x,vc.x)/G), z0=Math.floor(Math.min(va.z,vb.z,vc.z)/G), z1=Math.floor(Math.max(va.z,vb.z,vc.z)/G);
+      if((x1-x0+1)*(z1-z0+1)>36) continue; for(let gx=x0;gx<=x1;gx++) for(let gz=z0;gz<=z1;gz++) add(cells,gx+','+gz,id); } }); }
+  repOcc={wg:worldGroup,G:G,cells:cells,grid:grid,tri:new Float32Array(tri),stamp:new Uint32Array(tri.length/9+1),gen:0}; return repOcc; }
+function repTrees(O,ax,ay,az,bx,by,bz){ const dx=bx-ax, dy=by-ay, dz=bz-az, L=Math.hypot(dx,dz), n=Math.max(1,Math.ceil(L/4)), G=O.G;
+  for(let i=1;i<n;i++){ const f=i/n, x=ax+dx*f, z=az+dz*f, y=ay+dy*f; const cx=Math.floor(x/G), cz=Math.floor(z/G);
+    for(let gx=cx-1;gx<=cx+1;gx++) for(let gz=cz-1;gz<=cz+1;gz++){ const a=O.grid.get(gx+','+gz); if(!a) continue;
+      for(const t of a){ if(y<t.y0||y>t.y1) continue; const ex=x-t.x, ez=z-t.z; if(ex*ex+ez*ez<t.r*t.r) return true; } } }
+  return false; }
+function repTris(O,ax,ay,az,bx,by,bz){ const dx=bx-ax, dy=by-ay, dz=bz-az, d=Math.hypot(dx,dy,dz); if(d<3) return false; const ux=dx/d, uy=dy/d, uz=dz/d, tMin=0.5, tMax=d-2.5, G=O.G, T=O.tri, st=O.stamp, gen=++O.gen;
+  const L=Math.hypot(dx,dz), n=Math.max(1,Math.ceil(L/(G*0.5)));
+  for(let i=0;i<=n;i++){ const f=i/n, x=ax+dx*f, z=az+dz*f; const a=O.cells.get(Math.floor(x/G)+','+Math.floor(z/G)); if(!a) continue;
+    for(const id of a){ if(st[id]===gen) continue; st[id]=gen; const k=id*9;
+      const e1x=T[k+3]-T[k], e1y=T[k+4]-T[k+1], e1z=T[k+5]-T[k+2], e2x=T[k+6]-T[k], e2y=T[k+7]-T[k+1], e2z=T[k+8]-T[k+2];
+      const px=uy*e2z-uz*e2y, py=uz*e2x-ux*e2z, pz=ux*e2y-uy*e2x, det=e1x*px+e1y*py+e1z*pz; if(det>-1e-8&&det<1e-8) continue; const inv=1/det;
+      const sx=ax-T[k], sy=ay-T[k+1], sz=az-T[k+2], u=(sx*px+sy*py+sz*pz)*inv; if(u<0||u>1) continue;
+      const qx=sy*e1z-sz*e1y, qy=sz*e1x-sx*e1z, qz=sx*e1y-sy*e1x, v=(ux*qx+uy*qy+uz*qz)*inv; if(v<0||u+v>1) continue;
+      const t=(e2x*qx+e2y*qy+e2z*qz)*inv; if(t>tMin&&t<tMax) return true; } }
+  return false; }
+function repLOS(cx,cy,cz,tx,ty,tz){ const O=repOccluders(); return !repTrees(O,cx,cy,cz,tx,ty,tz)&&!repTris(O,cx,cy,cz,tx,ty,tz); }
+function repPlant(T,s,px,py,pz){ const Lt=T.N*T.ds, wrap=x=>((x%Lt)+Lt)%Lt; let best=null;
+  for(const ah of [60,85]) for(const side of [1,-1]) for(const hgt of [4.5,10]){ const sc=s+ah, p=trackPos(T,wrap(sc),side*(T.width/2+5)), y=elevAt(T,wrap(sc))+hgt; let blk=0;
+    for(const f of [0,0.35,0.7]){ const ss=wrap(s+ah*f), q=trackPos(T,ss,0); if(!repLOS(p.x,y,p.z,q.x,elevAt(T,ss)+0.9,q.z)) blk+=f===0?1.5:1; if(blk>=3) break; }
+    const sc2=blk+(hgt>5?0.15:0)+Math.random()*0.1; if(!best||sc2<best.sc) best={sc:sc2,blk:blk,x:p.x,z:p.z,y:y,s:sc}; }
+  if(!best||best.blk>=1.5) return {heli:true,x:px,y:py+8,z:pz,s:s+60};   /* nothing clear here: helicopter shot from above and behind */
+  return {x:best.x,y:best.y,z:best.z,s:best.s}; }
+function replayStart(){ if(!REC.ok()) return; const clips=REC.clips(); if(!clips.length) return; const R=RACE; try{ repOccluders(); }catch(e){}
   REPLAY.on=true; REPLAY.clips=clips; REPLAY.ci=-1; REPLAY.R=R; $('results').style.display='none'; $('hud').style.display='none'; $('touch').style.visibility='hidden';
   if(AUD.master&&AUD.ctx) AUD.master.gain.setTargetAtTime(0.0,AUD.ctx.currentTime,0.2);
   const he=ENG.isHe(); let ov=$('introOv'); if(!ov){ ov=document.createElement('div'); ov.id='introOv'; document.body.appendChild(ov); }
@@ -3408,7 +3446,7 @@ function replayStart(){ if(!REC.ok()) return; const clips=REC.clips(); if(!clips
   ov.style.display='block'; ov.style.direction=he?'rtl':'ltr';
   $('replaySkip').onclick=e=>{ e.stopPropagation(); replayNext(); }; $('replayEnd').onclick=e=>{ e.stopPropagation(); replayEnd(); };
   replayNext(); last=performance.now(); }
-function replayNext(){ REPLAY.ci++; const c=REPLAY.clips[REPLAY.ci]; if(!c){ replayEnd(); return; } REPLAY.t=c.w[0]; REPLAY.cam=null; REPLAY.camT=0;
+function replayNext(){ REPLAY.ci++; const c=REPLAY.clips[REPLAY.ci]; if(!c){ replayEnd(); return; } REPLAY.t=c.w[0]; REPLAY.cam=null; REPLAY.camT=0; REPLAY.lead=-1;
   const cars=[REPLAY.R.H].concat(REPLAY.R.ais); REPLAY.fi=Math.max(0,cars.indexOf(c.type==='start'?null:c.a)); if(c.type==='start') REPLAY.fi=-1;
   const cap=$('introCap'); if(cap){ cap.textContent=replayCap(c); cap.classList.remove('in'); void cap.offsetWidth; cap.classList.add('in'); } }
 function replayEnd(){ if(!REPLAY.on) return; REPLAY.on=false; const ov=$('introOv'); if(ov) ov.style.display='none'; $('touch').style.visibility='';
@@ -3421,12 +3459,15 @@ function replayFrame(dt){ const R=REPLAY.R, T=R.T, c=REPLAY.clips[REPLAY.ci]; if
   const ts=REC.t; let lo=0, hi=ts.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(ts[m]<=REPLAY.t) lo=m; else hi=m; }
   const u=ts[hi]>ts[lo]?CLAMP((REPLAY.t-ts[lo])/(ts[hi]-ts[lo]),0,1):0, fa=REC.fr[lo], fb=REC.fr[hi]; replayPlace(fa,fb,u);
   /* focus: the event's car; at the start, the leader's group */
-  let fi=REPLAY.fi; if(fi<0){ let best=-1e9; for(let i=0;i<REC.nC;i++){ const s=fa[i*9+8]; if(fa[i*9+7]>0.5&&s>best){ best=s; fi=i; } } }
+  let fi=REPLAY.fi; if(fi<0){ if(REPLAY.lead===undefined||REPLAY.lead<0||!REPLAY.cam||(REPLAY.blk||0)>=2||REPLAY.camT>7){ let best=-1e9, Lt0=R.Lt; for(let i=0;i<REC.nC;i++){ let s=fa[i*9+8]; if(s>Lt0*0.6) s-=Lt0; /* grid cars sit just before the line: unwrap so the leader is the one ahead */ if(fa[i*9+7]>0.5&&s>best){ best=s; REPLAY.lead=i; } } } fi=REPLAY.lead; }
   const k=fi*9, px=LERP(fa[k],fb[k],u), py=LERP(fa[k+1],fb[k+1],u), pz=LERP(fa[k+2],fb[k+2],u), s=LERP(fa[k+8],fb[k+8],u);
   /* trackside TV camera: planted ~70 m ahead of the car, beside the track; re-planted once the car has gone past */
   const Lt=R.Lt, dS=REPLAY.cam?(((REPLAY.cam.s-s)%Lt)+Lt*1.5)%Lt-Lt*0.5:0;
-  if(!REPLAY.cam||dS<-25||REPLAY.camT>7){ const side=(REPLAY.ci+Math.floor(s/300))%2?1:-1, sc=s+65+Math.random()*25, p=trackPos(T,sc,side*(T.width/2+9)); REPLAY.cam={x:p.x,z:p.z,y:elevAt(T,sc)+3.5+Math.random()*3,s:sc}; REPLAY.camT=0; }
-  REPLAY.camT+=dt; camera.up.set(0,1,0); camera.position.set(REPLAY.cam.x,REPLAY.cam.y,REPLAY.cam.z); camera.lookAt(px,py+0.6,pz);
+  if(REPLAY.cam&&!REPLAY.cam.heli){ REPLAY.losT=(REPLAY.losT||0)+dt; if(REPLAY.losT>0.3){ REPLAY.losT=0; REPLAY.blk=repLOS(REPLAY.cam.x,REPLAY.cam.y,REPLAY.cam.z,px,py+0.8,pz)?0:(REPLAY.blk||0)+1; } }
+  if(!REPLAY.cam||dS<-25||REPLAY.camT>7||(REPLAY.blk||0)>=2){ REPLAY.cam=repPlant(T,s,px,py,pz); REPLAY.camT=0; REPLAY.blk=0; REPLAY.losT=0; }
+  REPLAY.camT+=dt; camera.up.set(0,1,0);
+  if(REPLAY.cam.heli){ const b=trackPos(T,s-17,0); REPLAY.cam.x=b.x; REPLAY.cam.z=b.z; REPLAY.cam.y=elevAt(T,((s-17)%Lt+Lt)%Lt)+7.5; }
+  camera.position.set(REPLAY.cam.x,REPLAY.cam.y,REPLAY.cam.z); camera.lookAt(px,py+0.6,pz);
   const dist=Math.hypot(px-REPLAY.cam.x,pz-REPLAY.cam.z), fov=CLAMP(2*Math.atan(14/Math.max(dist,1))*180/Math.PI,12,60); if(Math.abs(camera.fov-fov)>0.2){ camera.fov+=(fov-camera.fov)*Math.min(1,dt*3); camera.updateProjectionMatrix(); }
   skyMesh.position.copy(camera.position); skyMesh.position.y=0;
   const bar=$('introBar'); if(bar) bar.style.width=(100*(REPLAY.ci+(REPLAY.t-c.w[0])/(c.w[1]-c.w[0]))/REPLAY.clips.length)+'%';
